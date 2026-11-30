@@ -1,7 +1,7 @@
 {
-  "name": "Marble roulette",
-  "short_name": "MR",
-  "id": "lazygyu.marble-roulette",
+  "name": "구슬항아리",
+  "short_name": "구슬항아리",
+  "id": "werwe.gooseul-hangari",
   "icons": [
     {
       "src": "android-icon-36x36.png",

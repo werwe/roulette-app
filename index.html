@@ -3,10 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="X-UA-Compatible" content="ie=edge">
-  <script defer src="https://umami.lazygyu.net/script.js"
-          data-website-id="205aee0d-30b6-4c69-a053-0c72c8377be0"></script>
 
-  <title>Marble Roulette 마블룰렛</title>
+  <title>구슬항아리</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="apple-touch-icon" sizes="57x57" href="assets/apple-icon-57x57.png">
   <link rel="apple-touch-icon" sizes="60x60" href="assets/apple-icon-60x60.png">
@@ -28,10 +26,7 @@
   <meta name="theme-color" content="#ffffff">
 
   <meta name="description" content="구슬을 굴려 당첨자를 뽑는 추첨기">
-  <meta property="og:url" content="https://lazygyu.github.io/roulette/">
-  <meta property="og:title" content="Marble Roulette">
-  <meta property="og:description" content="마블 룰렛 공식 사이트">
-  <meta property="og:site_name" content="lazygyu.github.io">
+  <meta property="og:title" content="구슬항아리">
   <meta property="og:type" content="website">
 
   <link rel='stylesheet' href='assets/style.scss' />
@@ -39,15 +34,6 @@
 <body>
 <script type="module" src="./src/index.ts"></script>
 <script type="text/javascript">
-  window.dataLayer = window.dataLayer || [];
-
-  function gtag() {
-    dataLayer.push(arguments);
-  }
-
-  gtag('js', new Date());
-  gtag('config', 'G-5899C1DJM0');
-
   function getNames() {
     const value = document.querySelector('#in_names').value.trim();
     return value.split(/[,\r\n]/g).map(v => v.trim()).filter(v => !!v);
@@ -198,27 +184,6 @@
 
     document.querySelector('#btnStart').addEventListener('click', () => {
       if (!ready) return;
-      gtag && gtag('event', 'start', {
-        'event_category': 'roulette',
-        'event_label': 'start',
-        'value': window.roulette.getCount(),
-      });
-      const names = getNames();
-      const marbles = names.map(n => {
-        const p = parseName(n);
-        return { name: p.name, count: p.count };
-      });
-      if (typeof umami !== 'undefined') {
-        const currentMap = window.roulette.getCurrentMap();
-        umami.track('start', {
-          count: window.roulette.getCount(),
-          // 받은 맵은 제목이 사람마다 제각각이라 id 로 모은다
-          map: currentMap ? (currentMap.id.startsWith('community:') ? currentMap.id : currentMap.title) : 'unknown',
-        });
-        marbles.forEach(m => {
-          umami.track('marble', { name: m.name, count: m.count });
-        });
-      }
       document.querySelector('#settings').classList.add('hide');
       window.reportMapPlay && window.reportMapPlay();
       if (window.ads) {
@@ -296,27 +261,6 @@
     // };
     // setTimeout(checkDonateButtonLoaded, 100);
 
-    const currentNotice = 9;
-    const noticeKey = 'lastViewedNotification';
-
-    const closeNotice = () => {
-      document.querySelector('#notice').style.display = 'none';
-      localStorage.setItem(noticeKey, currentNotice.toString());
-    };
-
-    const openNotice = () => {
-      console.log('openNotice');
-      document.querySelector('#notice').style.display = 'flex';
-    };
-
-    document.querySelector('#closeNotice').addEventListener('click', () => {
-      closeNotice();
-    });
-
-    document.querySelector('#btnNotice').addEventListener('click', () => {
-      openNotice();
-    });
-
     function simpleToast(msg) {
       const toast = document.createElement('div');
       toast.classList.add('toast');
@@ -333,18 +277,9 @@
       }, 1200);
     }
 
-    const checkNotice = () => {
-      const lastViewed = localStorage.getItem(noticeKey);
-      console.log('lastViewed', lastViewed);
-      if (lastViewed === null || Number(lastViewed) < currentNotice) {
-        openNotice();
-      }
-    };
-
-    checkNotice();
   }
 </script>
-<h1 class="sr-only">Marble Roulette™ 마블 룰렛™ - 랜덤 추첨기</h1>
+<h1 class="sr-only">구슬항아리 - 랜덤 추첨기</h1>
 <div id="settings" class="settings">
   <div class="right">
     <button id="btnToggleSettings" class="btn-toggle-settings">
@@ -360,7 +295,6 @@
         <div class="map-picker">
           <select id="sltMap"></select>
           <button id="btnRemoveMap" class="btn-map-action" type="button" hidden title="Remove this map" data-trans="title">✕</button>
-          <a id="lnkMoreMaps" class="btn-map-action" href="https://marblerouletteshop.com/maps" target="_blank" rel="noopener" title="Get more maps" data-trans="title">+</a>
         </div>
       </div>
       <div class="row row-toggles">
@@ -416,13 +350,6 @@
     <h3 data-trans>Enter names below</h3>
     <textarea id="in_names" placeholder="Input names separated by commas or line feed here" data-trans="placeholder">수박*2,키위*2,귤*2</textarea>
     <div class="actions">
-      <button id="btnNotice">
-        <i class="icon megaphone"></i>
-      </button>
-      <a href='https://marblerouletteshop.com' target='_blank' id="btnShop" class='btn' title='MarbleRoulette Shop'>
-        <i class="icon shop"></i>
-        <span>Shop</span>
-      </a>
       <div class="sep"></div>
       <button id="btnShuffle">
         <i class="icon shuffle"></i>
@@ -435,25 +362,7 @@
     </div>
   </div>
 </div>
-<div id="notice">
-  <h2>Notice</h2>
-  <div class="notice-body">
-    <h3>고해상도 화면을 지원합니다</h3>
-    <p>
-      설정의 "해상도"에서 화면을 더 선명하게 그릴 수 있습니다.<br />
-      <b>기본</b>은 지금까지와 같고, <b>High</b>는 최대 1920 해상도, <b>Ultra</b>는 화면 해상도 그대로 그립니다.
-      해상도를 바꿔도 맵 구도와 화면 배치는 그대로입니다.
-    </p>
-    <p>
-      해상도를 높이면 <b>녹화 파일의 용량이 커질 수 있습니다.</b>
-      4K 같은 고해상도 화면에서 Ultra 로 녹화하면 특히 커지니, 녹화 파일을 공유하실 때는 참고해 주세요.
-    </p>
-  </div>
-  <div class="notice-action">
-    <button id="closeNotice" data-trans>Close</button>
-  </div>
-</div>
-<div class="copyright">&copy; 2022-2026. 마블 룰렛™ by <a href="https://lazygyu.net" target="_blank">lazygyu</a> | <a href="https://marblerouletteshop.com/advertise" target="_blank">광고문의</a>
+<div class="copyright">구슬항아리 · based on Marble Roulette by lazygyu (MIT)
 </div>
 </body>
 </html>

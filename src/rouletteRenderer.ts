@@ -102,7 +102,10 @@ export class RouletteRenderer {
   }
 
   protected createKeywordService(): KeywordService {
-    return new KeywordService();
+    // 오프라인 내장판: 외부 키워드 서버에서 스프라이트를 받지 않는다.
+    return new (class extends KeywordService {
+      override async init(): Promise<void> {}
+    })();
   }
 
   get width() {

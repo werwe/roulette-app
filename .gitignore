@@ -12,3 +12,4 @@ custom.html
 preview.html
 scripts/build-custom.sh
 .mock-ads
+dist-embed/

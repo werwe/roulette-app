@@ -214,7 +214,7 @@ export function initMapSelector({ roulette, apiBase, onMapChange, toast, mapBrow
   // 맵 공유마당의 "마블룰렛에 설치"
   const params = new URLSearchParams(location.search);
   const installId = params.get('installMap');
-  if (installId !== null) {
+  if (installId !== null && mapBrowser) {
     // 새로고침할 때마다 다시 설치하지 않도록 주소에서 뺀다
     params.delete('installMap');
     const query = params.toString();
