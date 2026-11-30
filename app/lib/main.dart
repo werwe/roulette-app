@@ -500,16 +500,26 @@ class _RoulettePageState extends State<RoulettePage> {
               padding: const EdgeInsets.only(left: 16, right: 4),
               child: Row(
                 children: [
-                  Text(
-                    _hostCode == null ? '명단' : '명단 · $_hostCode',
-                    style: theme.textTheme.titleMedium,
+                  // 아이콘 버튼 4개가 들어갈 자리를 먼저 주고, 제목·숫자는 남은 폭에서 줄인다.
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: _hostCode == null ? '명단' : '명단 · $_hostCode',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          TextSpan(
+                            text:
+                                '  $enabledCount/${_items.length}명 · 구슬 $total개',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '$enabledCount/${_items.length}명 · 구슬 $total개',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const Spacer(),
                   IconButton(
                     tooltip: '세션',
                     isSelected: _hostCode != null,
