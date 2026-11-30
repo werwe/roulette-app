@@ -1,16 +1,26 @@
 import 'dart:convert';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'firebase_options.dart';
 import 'game_server.dart';
 import 'roster.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Firebase(프로젝트 werwe-hangari). 실패해도 명단·게임 같은 로컬 기능은 그대로 쓸 수 있게 한다.
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    debugPrint('[firebase] 초기화 실패: $e');
+  }
   // 내장한 게임 원본의 라이선스(MIT)를 앱 라이선스 화면에 표시한다.
   LicenseRegistry.addLicense(() async* {
     final text = await rootBundle.loadString('assets/game/LICENSE');

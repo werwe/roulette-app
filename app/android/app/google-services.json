@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "625824957776",
+    "project_id": "werwe-hangari",
+    "storage_bucket": "werwe-hangari.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:625824957776:android:f67a733fbe313e11dc1855",
+        "android_client_info": {
+          "package_name": "com.werwe.hangari"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCf21IljOWpM6Ch_Y2y5KdQ1qGws4WpW2g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
