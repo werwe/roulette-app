@@ -131,7 +131,11 @@ class _RoulettePageState extends State<RoulettePage> {
     _gameServer.start().then((uri) {
       if (mounted) _web.loadRequest(uri);
     });
-    _loadRoster().then((_) => _attachSession());
+    _loadRoster().then((_) {
+      _attachSession();
+      // 이미 로그인되어 있는데 명단에 내 이름이 없으면 등록 창을 띄운다.
+      _askSelfOnce();
+    });
     SessionInfo.current.addListener(_attachSession);
   }
 
@@ -180,9 +184,11 @@ class _RoulettePageState extends State<RoulettePage> {
       _store.save(_items);
       return;
     }
-    _repo.syncRoster(code, _items, _remote).catchError((Object e) {
-      _toast('세션에 저장하지 못했습니다: $e');
-    });
+    _repo.syncRoster(code, _items, _remote, hostUid: Auth.user?.uid).catchError(
+      (Object e) {
+        _toast('세션에 저장하지 못했습니다: $e');
+      },
+    );
   }
 
   void _onBridge(JavaScriptMessage msg) {
@@ -382,6 +388,60 @@ class _RoulettePageState extends State<RoulettePage> {
     });
   }
 
+  bool _askedSelf = false;
+
+  /// 앱을 켰을 때 한 번만 확인한다(취소하면 이번 실행 동안 다시 묻지 않음).
+  Future<void> _askSelfOnce() async {
+    if (_askedSelf) return;
+    _askedSelf = true;
+    // 익명 로그인/세션 명단 수신이 끝날 시간을 잠깐 준다.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await _ensureSelfInRoster();
+  }
+
+  /// 로그인 직후: 명단에 내 계정과 연결된 이름이 없으면 이름을 받아 넣는다(기본 갯수 20).
+  /// 이미 명단에 있는 이름(아무와도 연결되지 않은)을 입력하면 그 이름을 내 것으로 연결한다.
+  Future<void> _ensureSelfInRoster() async {
+    final user = Auth.user;
+    if (user == null || !Auth.isGoogleLinked || !mounted) return;
+    if (_items.any((e) => e.memberUid == user.uid)) return;
+    final result = await showDialog<(String, int)>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ItemDialog(
+        title: '내 이름 등록',
+        message: '명단에 들어갈 내 이름을 입력하세요.\n이미 명단에 있는 이름이면 그 이름과 연결됩니다.',
+        initialName: sanitizeName(Auth.suggestedName),
+        initialCount: selfDefaultCount,
+        confirmLabel: '등록',
+        // 다른 계정과 연결된 이름만 막는다.
+        takenNames: {
+          for (final e in _items)
+            if (e.memberUid != null) e.name,
+        },
+      ),
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    if (result == null) return;
+    final (name, count) = result;
+    _commit(() {
+      final existing = _items.where((e) => e.name == name).firstOrNull;
+      if (existing != null) {
+        existing.memberUid = user.uid;
+      } else {
+        _items.add(
+          RosterItem(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            name: name,
+            count: count,
+            memberUid: user.uid,
+          ),
+        );
+      }
+    });
+  }
+
   void _deleteItem(RosterItem item) {
     final index = _items.indexOf(item);
     _commit(() => _items.remove(item));
@@ -532,6 +592,7 @@ class _RoulettePageState extends State<RoulettePage> {
                             items: _items,
                             // 세션을 끝내면 마지막 명단·통계를 기기에 저장해 혼자 쓰기로 돌아간다.
                             onEnded: () => _store.save(_items),
+                            onSignedIn: _ensureSelfInRoster,
                           ),
                   ),
                   IconButton(
@@ -584,6 +645,9 @@ class _RoulettePageState extends State<RoulettePage> {
                           onDismissed: (_) => _deleteItem(item),
                           child: RosterTile(
                             item: item,
+                            isMe:
+                                item.memberUid != null &&
+                                item.memberUid == Auth.user?.uid,
                             locked: busy,
                             onToggle: (v) => _commit(() => item.enabled = v),
                             onCount: (c) => _commit(() => item.count = c),

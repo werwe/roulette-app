@@ -12,7 +12,12 @@ import 'session.dart';
 /// - 호스트: 참가 코드와 공유, 참가자 수, 세션 끝내기
 /// - 공통: 계정(익명/구글) 표시와 구글 계정 연결
 class SessionSheet extends StatefulWidget {
-  const SessionSheet({super.key, required this.items, required this.onEnded});
+  const SessionSheet({
+    super.key,
+    required this.items,
+    required this.onEnded,
+    this.onSignedIn,
+  });
 
   /// 세션을 만들 때 올릴 지금 명단.
   final List<RosterItem> items;
@@ -20,15 +25,20 @@ class SessionSheet extends StatefulWidget {
   /// 호스트가 세션을 끝냈을 때(명단을 기기에 다시 저장하는 데 쓴다).
   final VoidCallback onEnded;
 
+  /// 구글 계정 연결(로그인)이 끝났을 때. 명단에 내 이름을 넣는 데 쓴다.
+  final VoidCallback? onSignedIn;
+
   static Future<void> show(
     BuildContext context, {
     required List<RosterItem> items,
     required VoidCallback onEnded,
+    VoidCallback? onSignedIn,
   }) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => SessionSheet(items: items, onEnded: onEnded),
+    builder: (_) =>
+        SessionSheet(items: items, onEnded: onEnded, onSignedIn: onSignedIn),
   );
 
   @override
@@ -119,6 +129,9 @@ class _SessionSheetState extends State<SessionSheet> {
     };
     if (msg != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      // 시트를 닫고 명단 화면에서 내 이름 등록 창을 띄운다.
+      Navigator.pop(context);
+      widget.onSignedIn?.call();
     }
   });
 

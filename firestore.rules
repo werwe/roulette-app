@@ -41,10 +41,17 @@ service cloud.firestore {
 
       match /roster/{itemId} {
         allow read: if isHost(code) || isMember(code);
-        allow create, delete: if isHost(code);
+        // 호스트가 만드는 줄의 memberUid는 비어 있거나 호스트 자신이어야 한다.
+        allow create: if isHost(code)
+          && request.resource.data.get('memberUid', null) in [null, request.auth.uid];
+        allow delete: if isHost(code);
         allow update: if
           // 호스트: 이름·갯수·스위치·통계 등 (참가자 연결 memberUid는 건드리지 않는다)
           (isHost(code) && request.resource.data.get('memberUid', null) == resource.data.get('memberUid', null))
+          // 호스트: 아무와도 연결되지 않은 이름을 호스트 자신과 연결 (로그인한 호스트의 내 이름)
+          || (isHost(code)
+              && resource.data.get('memberUid', null) == null
+              && request.resource.data.memberUid == request.auth.uid)
           // 호스트: 참가자 연결 해제
           || (isHost(code) && changedOnly(['memberUid']) && request.resource.data.memberUid == null)
           // 참가자: 아직 아무도 고르지 않은 이름을 내 이름으로 고르기 (내 members 문서도 같이 바꿔야 함)

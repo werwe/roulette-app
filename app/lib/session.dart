@@ -63,10 +63,15 @@ String newSessionCode([Random? random]) {
 String normalizeCode(String raw) =>
     raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
 
-/// Firestore에 쓸 명단 한 줄. 순서(order)를 함께 저장하고,
+/// 기본 명단 갯수: 로그인한 내 이름을 처음 넣을 때 쓴다.
+const selfDefaultCount = 20;
+
+/// Firestore에 쓸 명단 한 줄. 순서(order)를 함께 저장한다.
 /// memberUid는 참가자가 정하는 값이라 호스트는 쓰지 않는다.
-Map<String, dynamic> rosterDoc(RosterItem item, int order) {
+/// 단, 호스트 자신과 연결된 이름(memberUid == hostUid)은 그대로 올려서 참가자가 고르지 못하게 한다.
+Map<String, dynamic> rosterDoc(RosterItem item, int order, {String? hostUid}) {
   final j = item.toJson()..remove('memberUid');
+  if (hostUid != null && item.memberUid == hostUid) j['memberUid'] = hostUid;
   j['order'] = order;
   return j;
 }
@@ -74,11 +79,12 @@ Map<String, dynamic> rosterDoc(RosterItem item, int order) {
 /// 직전에 받은 서버 값과 달라진 항목만 고른다(쓰기 횟수와 덮어쓰기 충돌을 줄이기 위해).
 ({Map<String, Map<String, dynamic>> upserts, Set<String> deletes}) diffRoster(
   List<RosterItem> items,
-  Map<String, Map<String, dynamic>> remote,
-) {
+  Map<String, Map<String, dynamic>> remote, {
+  String? hostUid,
+}) {
   final upserts = <String, Map<String, dynamic>>{};
   for (var i = 0; i < items.length; i++) {
-    final doc = rosterDoc(items[i], i);
+    final doc = rosterDoc(items[i], i, hostUid: hostUid);
     final before = remote[items[i].id];
     if (before == null ||
         doc.entries.any((e) => !_same(before[e.key], e.value))) {
@@ -164,7 +170,10 @@ class SessionRepo {
       if (!created) continue;
       final batch = _db.batch();
       for (var i = 0; i < items.length; i++) {
-        batch.set(roster(code).doc(items[i].id), rosterDoc(items[i], i));
+        batch.set(
+          roster(code).doc(items[i].id),
+          rosterDoc(items[i], i, hostUid: hostUid),
+        );
       }
       await batch.commit();
       return code;
@@ -176,9 +185,10 @@ class SessionRepo {
   Future<void> syncRoster(
     String code,
     List<RosterItem> items,
-    Map<String, Map<String, dynamic>> remote,
-  ) async {
-    final d = diffRoster(items, remote);
+    Map<String, Map<String, dynamic>> remote, {
+    String? hostUid,
+  }) async {
+    final d = diffRoster(items, remote, hostUid: hostUid);
     if (d.upserts.isEmpty && d.deletes.isEmpty) return;
     final batch = _db.batch();
     d.upserts.forEach((id, doc) {

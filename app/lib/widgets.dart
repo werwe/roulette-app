@@ -11,9 +11,13 @@ class RosterTile extends StatelessWidget {
     required this.onCount,
     required this.onExempt,
     required this.onTap,
+    this.isMe = false,
   });
 
   final RosterItem item;
+
+  /// 로그인한 내 계정과 연결된 이름이면 "나" 표시를 붙인다.
+  final bool isMe;
 
   /// 게임 진행 중에는 면제권 버튼을 잠근다.
   final bool locked;
@@ -71,6 +75,10 @@ class RosterTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (isMe) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.person, size: 16, color: theme.colorScheme.primary),
+          ],
           if (exemptButton != null) ...[const SizedBox(width: 8), exemptButton],
         ],
       ),
@@ -176,18 +184,38 @@ class WinnerDialog extends StatelessWidget {
 }
 
 class ItemDialog extends StatefulWidget {
-  const ItemDialog({super.key, this.item, this.takenNames = const {}});
+  const ItemDialog({
+    super.key,
+    this.item,
+    this.takenNames = const {},
+    this.title,
+    this.message,
+    this.initialName,
+    this.initialCount,
+    this.confirmLabel = '저장',
+  });
 
   final RosterItem? item;
   final Set<String> takenNames;
+
+  /// 기본 제목(명단 추가/수정) 대신 쓸 제목과 안내 문구.
+  final String? title;
+  final String? message;
+  final String? initialName;
+  final int? initialCount;
+  final String confirmLabel;
 
   @override
   State<ItemDialog> createState() => ItemDialogState();
 }
 
 class ItemDialogState extends State<ItemDialog> {
-  late final _name = TextEditingController(text: widget.item?.name ?? '');
-  late final _count = TextEditingController(text: '${widget.item?.count ?? 1}');
+  late final _name = TextEditingController(
+    text: widget.item?.name ?? widget.initialName ?? '',
+  );
+  late final _count = TextEditingController(
+    text: '${widget.item?.count ?? widget.initialCount ?? 1}',
+  );
   String? _error;
 
   @override
@@ -211,10 +239,15 @@ class ItemDialogState extends State<ItemDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.item == null ? '명단 추가' : '명단 수정'),
+      title: Text(widget.title ?? (widget.item == null ? '명단 추가' : '명단 수정')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (widget.message != null) ...[
+            Text(widget.message!),
+            const SizedBox(height: 8),
+          ],
           TextField(
             controller: _name,
             autofocus: true,
@@ -237,7 +270,7 @@ class ItemDialogState extends State<ItemDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('취소'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('저장')),
+        FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
       ],
     );
   }

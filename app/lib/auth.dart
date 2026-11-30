@@ -19,6 +19,21 @@ class Auth {
   static bool get isGoogleLinked =>
       user?.providerData.any((p) => p.providerId == 'google.com') ?? false;
 
+  /// 명단에 넣을 기본 이름: 계정 이름 → 연결된 구글 계정의 이름 → 이메일 앞부분.
+  /// (익명 계정에 구글을 나중에 연결하면 user.displayName 은 비어 있고 providerData 에만 있다.)
+  static String get suggestedName {
+    final u = user;
+    if (u == null) return '';
+    final google = u.providerData.where((p) => p.providerId == 'google.com');
+    final email = u.email ?? (google.isEmpty ? null : google.first.email);
+    return [
+          u.displayName,
+          if (google.isNotEmpty) google.first.displayName,
+          email?.split('@').first,
+        ].whereType<String>().where((n) => n.trim().isNotEmpty).firstOrNull ??
+        '';
+  }
+
   static String get label {
     final u = user;
     if (u == null) return '로그인 안 됨';

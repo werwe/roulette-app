@@ -39,7 +39,9 @@ void main() {
 
   test('index.html이 참조하는 스크립트와 wasm을 올바른 타입으로 준다', () async {
     final html = await (await get('index.html')).transform(utf8.decoder).join();
-    final script = RegExp(r'src="?\.?/?([^"\s>]+\.js)').firstMatch(html)!.group(1)!;
+    final script = RegExp(r'src="?\.?/?([^"\s>]+\.js)')
+        .firstMatch(html)!
+        .group(1)!;
     final js = await get(script);
     expect(js.statusCode, 200);
     expect(js.headers.contentType?.mimeType, 'text/javascript');
