@@ -1,0 +1,85 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marble_roulette_app/roster.dart';
+
+RosterItem item(String name, {int count = 1, bool enabled = true}) =>
+    RosterItem(id: name, name: name, count: count, enabled: enabled);
+
+/// 한 판을 돌린다: 시작(참가자 기록, 면제권 사용) → 결과 반영.
+RoundOutcome play(List<RosterItem> items, String winner) =>
+    applyRoundResult(items, beginRound(items), winner);
+
+void main() {
+  test('켜진 항목만 "이름*갯수, ..." 로 합친다', () {
+    final items = [
+      item('A', count: 10),
+      item('B', count: 10),
+      item('C', count: 3, enabled: false),
+    ];
+    expect(buildNamesText(items), 'A*10, B*10');
+  });
+
+  test('모두 꺼지면 빈 문자열', () {
+    expect(buildNamesText([item('A', enabled: false)]), '');
+  });
+
+  test('입력 문법 문자를 이름에서 제거한다', () {
+    expect(sanitizeName(' 홍*길,동\n '), '홍 길 동');
+  });
+
+  test('당첨되면 연속 +1, 떨어진 참가자는 연속 0', () {
+    final a = item('A'), b = item('B');
+    final items = [a, b];
+    play(items, 'B');
+    final o = play(items, 'A');
+    expect(o.streak, 1);
+    expect((a.wins, a.streak, a.played), (1, 1, 2));
+    expect((b.wins, b.streak, b.played), (1, 0, 2));
+  });
+
+  test('3연속이면 면제권 발급, 연속은 0으로', () {
+    final a = item('A'), b = item('B');
+    final items = [a, b];
+    play(items, 'A');
+    play(items, 'A');
+    final o = play(items, 'A');
+    expect(o.exemptionIssued, isTrue);
+    expect(o.streak, 3);
+    expect((a.exemptions, a.streak, a.wins), (1, 0, 3));
+  });
+
+  test('불참한 판은 연속을 끊지 않는다', () {
+    final a = item('A'), b = item('B');
+    final items = [a, b];
+    play(items, 'A');
+    play(items, 'A');
+    a.enabled = false;
+    play(items, 'B');
+    a.enabled = true;
+    final o = play(items, 'A');
+    expect(o.exemptionIssued, isTrue);
+    expect(a.played, 3);
+  });
+
+  test('면제권을 쓰면 그 판에서 빠지고 면제권 1장을 쓴다', () {
+    final a = item('A'), b = item('B');
+    a.exemptions = 1;
+    a.streak = 2;
+    a.exempt = true;
+    final items = [a, b];
+    expect(buildNamesText(items), 'B*1');
+    final participants = beginRound(items);
+    expect(participants, {'B'});
+    expect((a.exemptions, a.exempt), (0, false));
+    applyRoundResult(items, participants, 'B');
+    // 불참 처리: 연속 유지, 참가 수 변화 없음. 다음 판부터 다시 추첨에 들어간다.
+    expect((a.streak, a.played), (2, 0));
+    expect(buildNamesText(items), 'A*1, B*1');
+  });
+
+  test('명단에 없는 당첨자는 통계에 반영하지 않는다', () {
+    final a = item('A');
+    final o = play([a], 'Z');
+    expect(o.winner, isNull);
+    expect(a.streak, 0);
+  });
+}

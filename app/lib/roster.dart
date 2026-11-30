@@ -1,0 +1,175 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 면제권을 받는 연속 당첨 횟수.
+const streakForExemption = 3;
+
+/// 명단 한 줄: 이름, 갯수, 켜고 끄는 스위치와 개인 통계.
+class RosterItem {
+  RosterItem({
+    required this.id,
+    required this.name,
+    required this.count,
+    this.enabled = true,
+    this.played = 0,
+    this.wins = 0,
+    this.streak = 0,
+    this.exemptions = 0,
+    this.exempt = false,
+  });
+
+  final String id;
+  String name;
+  int count;
+  bool enabled;
+
+  /// 참가한 판 수.
+  int played;
+
+  /// 당첨 횟수.
+  int wins;
+
+  /// 현재 연속 당첨 횟수(참가한 판 기준, 불참한 판은 건너뜀).
+  int streak;
+
+  /// 보유한 면제권 수.
+  int exemptions;
+
+  /// 다음 판에 면제권을 쓰기로 했는지. 게임을 시작할 때 면제권 1장을 쓴다.
+  bool exempt;
+
+  /// 이번 판 추첨에 들어가는지.
+  bool get participating => enabled && !exempt && name.isNotEmpty && count > 0;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'count': count,
+    'enabled': enabled,
+    'played': played,
+    'wins': wins,
+    'streak': streak,
+    'exemptions': exemptions,
+    'exempt': exempt,
+  };
+
+  factory RosterItem.fromJson(Map<String, dynamic> json) => RosterItem(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    count: json['count'] as int,
+    enabled: json['enabled'] as bool? ?? true,
+    played: json['played'] as int? ?? 0,
+    wins: json['wins'] as int? ?? 0,
+    streak: json['streak'] as int? ?? 0,
+    exemptions: json['exemptions'] as int? ?? 0,
+    exempt: json['exempt'] as bool? ?? false,
+  );
+}
+
+/// 게임 입력 문법(쉼표·엔터 구분, `*`로 갯수 지정)과 충돌하는 문자를 제거한다.
+String sanitizeName(String raw) => raw
+    .replaceAll(RegExp(r'[,*\n\r]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// 추첨에 들어가는 항목만 모아 "A*10, B*10" 형태의 문자열을 만든다.
+String buildNamesText(Iterable<RosterItem> items) => items
+    .where((e) => e.participating)
+    .map((e) => '${e.name}*${e.count}')
+    .join(', ');
+
+/// 게임을 시작한다: 참가자 id를 기록하고, 면제 신청자는 면제권 1장을 쓴다.
+/// 면제권을 쓴 사람은 불참으로 처리되어 연속 기록이 유지된다.
+Set<String> beginRound(List<RosterItem> items) {
+  final participants = {
+    for (final e in items)
+      if (e.participating) e.id,
+  };
+  for (final e in items.where((e) => e.exempt)) {
+    if (e.exemptions > 0) e.exemptions--;
+    e.exempt = false;
+  }
+  return participants;
+}
+
+/// 한 판의 결과.
+class RoundOutcome {
+  const RoundOutcome({
+    required this.winnerName,
+    this.winner,
+    this.streak = 0,
+    this.exemptionIssued = false,
+  });
+
+  final String winnerName;
+
+  /// 명단에서 찾은 당첨자(참가자가 아니면 null).
+  final RosterItem? winner;
+
+  /// 이번 당첨으로 이어진 연속 횟수(면제권을 받았으면 3).
+  final int streak;
+
+  /// 이번 당첨으로 면제권을 받았는지.
+  final bool exemptionIssued;
+}
+
+/// 게임이 끝나면 통계를 반영한다.
+/// - 참가자 전원: 참가 +1
+/// - 당첨자: 당첨 +1, 연속 +1, 3연속이면 면제권 +1 후 연속 0
+/// - 당첨되지 않은 참가자: 연속 0
+/// - 불참자(면제권 사용 포함): 변화 없음
+RoundOutcome applyRoundResult(
+  List<RosterItem> items,
+  Set<String> participantIds,
+  String winnerName,
+) {
+  RosterItem? winner;
+  var streak = 0;
+  var issued = false;
+  for (final e in items.where((e) => participantIds.contains(e.id))) {
+    e.played++;
+    if (winner == null && e.name == winnerName) {
+      winner = e;
+      e.wins++;
+      e.streak++;
+      streak = e.streak;
+      if (e.streak >= streakForExemption) {
+        e.exemptions++;
+        e.streak = 0;
+        issued = true;
+      }
+    } else {
+      e.streak = 0;
+    }
+  }
+  return RoundOutcome(
+    winnerName: winnerName,
+    winner: winner,
+    streak: streak,
+    exemptionIssued: issued,
+  );
+}
+
+/// 명단을 기기에 저장한다.
+class RosterStore {
+  static const _key = 'roster_items';
+
+  Future<List<RosterItem>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key);
+    if (raw == null) return [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => RosterItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> save(List<RosterItem> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _key,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+  }
+}

@@ -1,47 +1,38 @@
-# Marble roulette
+# 구슬항아리
 
-This is a lucky draw by dropping marbles.
+구슬을 굴려 당첨자를 뽑는 추첨 앱(iOS/Android).
+명단 관리, 연속 당첨 통계, 면제권 기능을 게임 위에 얹었다.
 
-[Demo]( https://lazygyu.github.io/roulette )
+> 게임 엔진은 [Marble Roulette by lazygyu](https://github.com/lazygyu/roulette)(MIT)를 기반으로 한다.
+> "Marble Roulette" / "마블 룰렛"은 lazygyu의 상표이므로 이 프로젝트는 다른 이름(구슬항아리)을 쓴다.
 
-# Requirements
+## 구조
 
-- Typescript
-- Parcel
-- box2d-wasm
-
-# Development
-
-```shell
-> yarn
-> yarn dev
+```
+game/   게임(웹). lazygyu/roulette 에서 출발해 앱 내장용으로 수정
+        - 광고, 방문 통계, 외부 서버(키워드, 맵 공유마당) 제거 → 오프라인 동작
+        - 공지 패널 제거, 기본 해상도 High
+app/    Flutter 앱. game/ 빌드 결과를 에셋으로 넣고 127.0.0.1 로컬 서버로 띄운다
+        - 명단 오버레이, 섞기/시작, 당첨 팝업, 연속 당첨/면제권 통계
 ```
 
-# Build
+원본(lazygyu/roulette)의 업데이트는 따라가지 않는다. 게임 코드는 이 저장소에서 직접 고친다.
 
-```shell
-> yarn build
+## 빌드
+
+필요: Node 22+, Flutter 3.50+, Android SDK (iOS는 Xcode)
+
+```bash
+cd app
+tool/sync_game.sh      # game/ 을 빌드해서 app/assets/game 으로 복사 (게임을 고칠 때마다)
+flutter test
+flutter run -d <기기 ID>
 ```
 
-# License
+`app/assets/game/` 은 생성물이라 커밋하지 않는다. 처음 받았거나 게임을 고쳤으면 `tool/sync_game.sh` 를 먼저 실행한다.
 
-The source code is licensed under the [MIT License](./LICENSE).
+## 라이선스
 
-## Trademark
-
-**"Marble Roulette"™** and **"마블 룰렛"™** are trademarks of lazygyu
-(trademark applications pending in the Republic of Korea).
-
-The MIT License applies to the **source code only**. It does **not** grant any
-right to use these names, or any confusingly similar name, as the name or
-branding of your own project, product, or service.
-
-You may freely fork, modify, and redistribute this code, including for
-commercial purposes, but please publish it under a different name. Nominative
-use — factually referring to this project (e.g. "based on Marble Roulette by
-lazygyu") — is fine.
-
-**"마블 룰렛"™ / "Marble Roulette"™** 은 lazygyu의 상표이며 현재 대한민국
-특허청에 상표 출원 중입니다. 소스 코드는 MIT 라이선스를 따르지만 위 명칭 및
-이에 혼동을 줄 수 있는 유사 명칭은 라이선스 대상이 아닙니다. 포크·수정·재배포는
-자유롭게 하시되 다른 이름을 사용해 주세요.
+- `game/`: MIT License, Copyright (c) 2022 LazyGyu — [game/LICENSE](game/LICENSE)
+  (앱의 정보(ⓘ) → 라이선스 화면에도 표시된다)
+- 할 일과 확정된 규칙: [app/TODO.md](app/TODO.md)
