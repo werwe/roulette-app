@@ -60,20 +60,27 @@ void main() {
     expect(a.played, 3);
   });
 
-  test('면제권을 쓰면 그 판에서 빠지고 면제권 1장을 쓴다', () {
+  test('면제권을 쓰면 추첨에서 빠지고, 참가했지만 당첨되지 않은 판으로 기록된다', () {
     final a = item('A'), b = item('B');
     a.exemptions = 1;
     a.streak = 2;
     a.exempt = true;
     final items = [a, b];
+    // 추첨(구슬)에는 들어가지 않는다.
     expect(buildNamesText(items), 'B*1');
-    final participants = beginRound(items);
-    expect(participants, {'B'});
+    final ids = beginRound(items);
     expect((a.exemptions, a.exempt), (0, false));
-    applyRoundResult(items, participants, 'B');
-    // 불참 처리: 연속 유지, 참가 수 변화 없음. 다음 판부터 다시 추첨에 들어간다.
-    expect((a.streak, a.played), (2, 0));
+    applyRoundResult(items, ids, 'B');
+    // 참가 +1, 연속 0. 다음 판부터 다시 추첨에 들어간다.
+    expect((a.streak, a.played, a.wins), (0, 1, 0));
     expect(buildNamesText(items), 'A*1, B*1');
+  });
+
+  test('스위치를 끈 불참자는 기록이 그대로다', () {
+    final a = item('A', enabled: false), b = item('B');
+    a.streak = 2;
+    play([a, b], 'B');
+    expect((a.streak, a.played), (2, 0));
   });
 
   test('명단에 없는 당첨자는 통계에 반영하지 않는다', () {

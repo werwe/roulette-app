@@ -1,4 +1,4 @@
-package com.example.marble_roulette_app
+package com.werwe.hangari
 
 import io.flutter.embedding.android.FlutterActivity
 

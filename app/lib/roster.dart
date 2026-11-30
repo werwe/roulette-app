@@ -79,12 +79,13 @@ String buildNamesText(Iterable<RosterItem> items) => items
     .map((e) => '${e.name}*${e.count}')
     .join(', ');
 
-/// 게임을 시작한다: 참가자 id를 기록하고, 면제 신청자는 면제권 1장을 쓴다.
-/// 면제권을 쓴 사람은 불참으로 처리되어 연속 기록이 유지된다.
+/// 게임을 시작한다: 결과에 반영할 사람의 id를 돌려주고, 면제 신청자는 면제권 1장을 쓴다.
+/// 면제권을 쓴 사람은 추첨(구슬)에서는 빠지지만 기록상 "참가했지만 당첨되지 않은 판"이 된다
+/// (참가 수 +1, 연속 0). 그래서 돌려주는 id에 함께 넣는다.
 Set<String> beginRound(List<RosterItem> items) {
   final participants = {
     for (final e in items)
-      if (e.participating) e.id,
+      if (e.participating || (e.exempt && e.exemptions > 0)) e.id,
   };
   for (final e in items.where((e) => e.exempt)) {
     if (e.exemptions > 0) e.exemptions--;
@@ -118,7 +119,8 @@ class RoundOutcome {
 /// - 참가자 전원: 참가 +1
 /// - 당첨자: 당첨 +1, 연속 +1, 3연속이면 면제권 +1 후 연속 0
 /// - 당첨되지 않은 참가자: 연속 0
-/// - 불참자(면제권 사용 포함): 변화 없음
+/// - 면제권으로 빠진 사람: 당첨되지 않은 참가자와 같다(참가 +1, 연속 0)
+/// - 불참자(스위치 끔): 변화 없음
 RoundOutcome applyRoundResult(
   List<RosterItem> items,
   Set<String> participantIds,
