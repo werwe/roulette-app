@@ -1,4 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 /// 로그인: 처음에는 익명으로 시작하고, 원하면 구글 계정을 연결한다.
 ///
@@ -31,7 +33,15 @@ class Auth {
   static Future<GoogleLinkResult> linkGoogle() async {
     final u = await ensureSignedIn();
     try {
-      await u.linkWithProvider(GoogleAuthProvider());
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        // Android: 기본 구글 로그인(Credential Manager). 브라우저를 거치지 않는다.
+        final credential = await _androidGoogleCredential();
+        if (credential == null) return GoogleLinkResult.canceled;
+        await u.linkWithCredential(credential);
+      } else {
+        // iOS 등: 웹 로그인 방식(Xcode 설정 후 기본 방식으로 바꿀 예정).
+        await u.linkWithProvider(GoogleAuthProvider());
+      }
       return GoogleLinkResult.linked;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'credential-already-in-use' && e.credential != null) {
@@ -42,6 +52,27 @@ class Auth {
       if (e.code == 'web-context-canceled' || e.code == 'canceled') {
         return GoogleLinkResult.canceled;
       }
+      rethrow;
+    }
+  }
+
+  static bool _googleReady = false;
+
+  /// 기기의 구글 계정을 고르게 하고 Firebase용 자격 증명을 만든다. 취소하면 null.
+  static Future<AuthCredential?> _androidGoogleCredential() async {
+    final google = GoogleSignIn.instance;
+    if (!_googleReady) {
+      // serverClientId 는 google-services.json 의 웹 클라이언트 ID(default_web_client_id)를 자동으로 쓴다.
+      await google.initialize();
+      _googleReady = true;
+    }
+    try {
+      final account = await google.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) throw StateError('구글 로그인 토큰을 받지 못했습니다');
+      return GoogleAuthProvider.credential(idToken: idToken);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
     }
   }
