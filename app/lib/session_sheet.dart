@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'auth.dart';
+import 'invite.dart';
 import 'roster.dart';
 import 'session.dart';
 
@@ -237,7 +239,12 @@ class _SessionSheetState extends State<SessionSheet> {
           tooltip: '공유',
           icon: const Icon(Icons.share),
           onPressed: () => SharePlus.instance.share(
-            ShareParams(text: '구슬항아리 세션에 참가하세요.\n앱에서 참가 코드 $code 를 입력하면 됩니다.'),
+            ShareParams(
+              text:
+                  '구슬항아리 세션에 초대합니다.\n'
+                  '${inviteLink(code)}\n'
+                  '(앱에서 참가 코드 $code 를 입력해도 됩니다)',
+            ),
           ),
         ),
       ],
@@ -246,6 +253,27 @@ class _SessionSheetState extends State<SessionSheet> {
       stream: _repo.watchMemberCount(code),
       builder: (context, snap) =>
           Text('참가자 ${snap.data ?? 0}명', style: theme.textTheme.bodyMedium),
+    ),
+    const SizedBox(height: 12),
+    // 초대 QR: 휴대폰 카메라로 찍으면 초대 링크가 열린다.
+    Center(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: QrImageView(
+          data: inviteLink(code),
+          size: 168,
+          padding: EdgeInsets.zero,
+          backgroundColor: Colors.white,
+        ),
+      ),
+    ),
+    const SizedBox(height: 6),
+    Center(
+      child: SelectableText(inviteLink(code), style: theme.textTheme.bodySmall),
     ),
     if (!Auth.isGoogleLinked) ...[
       const SizedBox(height: 8),

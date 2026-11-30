@@ -26,6 +26,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 초대 링크(App Links): https://werwe-hangari.web.app/j/{참가 코드}
+                 사이트의 /.well-known/assetlinks.json 으로 이 앱임을 확인한다. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="werwe-hangari.web.app" android:pathPrefix="/j/"/>
+            </intent-filter>
+            <!-- 링크는 app_links 패키지로 직접 처리한다(Flutter 기본 라우팅에 넘기지 않음). -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

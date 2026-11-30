@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.werwe.hangari",
+      "sha256_cert_fingerprints": [
+        "C8:0A:55:83:16:DA:D2:82:32:F7:45:C4:23:5B:01:28:14:EE:B5:99:7C:B1:4A:D2:3E:73:CC:3E:9E:E5:72:DF"
+      ]
+    }
+  }
+]

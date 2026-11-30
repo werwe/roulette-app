@@ -51,7 +51,11 @@
   - 호스트가 결과를 올리면 참가자 앱에서 당첨 팝업이 뜬다(앱이 열려 있을 때)
 - [x] 보안 규칙 `firestore.rules`: 코드를 아는 사람만 세션 조회(목록 불가), 명단은 호스트·참가자만 읽기,
       참가자는 자기 줄의 참가/면제만, 통계·결과는 호스트만. 실제 Firestore에서 시나리오 26개 검증
-- [ ] 초대 링크(App Links) / QR 코드
+- [x] 초대 링크 `https://werwe-hangari.web.app/j/{코드}` + 세션 메뉴 QR 코드
+  - Firebase Hosting(`hosting/`): 안내 페이지(join.html)와 `/.well-known/assetlinks.json`
+  - Android App Links(autoVerify): 앱이 있으면 바로 열려 참가를 묻는다. 기기에서 verified 확인
+  - **배포용 키의 SHA-256 을 assetlinks.json 에 추가해야** 스토어 배포판에서도 링크가 앱으로 열린다
+  - iOS Universal Links 는 Xcode·Apple 개발자 설정 후
 - [ ] 호스트가 참가자를 내보내기, 이름 연결 해제 UI
 - [ ] 같은 구글 계정으로 다른 기기에서 호스트 이어 하기(지금은 세션 정보가 기기에만 저장됨)
 
@@ -100,4 +104,4 @@ sessions/{code}/rounds/{id}     at, winnerName, participants, exempted, finishOr
 2. ~~Firebase 연동: 세션 생성/참가(코드), 명단을 세션 문서로 이전~~ (완료)
 3. FCM 결과 푸시 (Android)
 4. 서버 측 통계와 면제권 + 통계 화면
-5. 초대 링크(App Links), iOS 푸시
+5. ~~초대 링크(App Links)~~ (완료), iOS 푸시

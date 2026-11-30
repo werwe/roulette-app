@@ -11,6 +11,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'auth.dart';
 import 'firebase_options.dart';
 import 'game_server.dart';
+import 'invite.dart';
 import 'participant_page.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -45,6 +46,8 @@ Future<void> main() async {
     AndroidWebViewController.enableDebugging(true);
   }
   runApp(const MarbleRouletteApp());
+  // 초대 링크(https://werwe-hangari.web.app/j/코드)로 앱이 열리면 참가를 묻는다.
+  InviteHandler.start();
 }
 
 class MarbleRouletteApp extends StatelessWidget {
@@ -54,6 +57,7 @@ class MarbleRouletteApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: '구슬항아리',
+      navigatorKey: InviteHandler.navigatorKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.teal,

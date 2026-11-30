@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>구슬항아리 세션 초대</title>
+  <meta name="robots" content="noindex">
+  <meta property="og:title" content="구슬항아리 세션에 초대합니다">
+  <meta property="og:description" content="링크를 누르면 구슬항아리 앱에서 바로 참가할 수 있어요.">
+  <link rel="icon" href="/icon.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050a16;
+      --panel: #0d1a30;
+      --line: #1d3354;
+      --text: #e8f3ff;
+      --muted: #8ea6c4;
+      --accent: #5ff6ff;
+      --accent-ink: #032a30;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(120% 80% at 50% 70%, #16345c 0%, var(--bg) 60%);
+      color: var(--text);
+      font: 16px/1.55 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    }
+    main {
+      width: min(420px, 100%);
+      background: color-mix(in srgb, var(--panel) 92%, transparent);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 28px 24px 24px;
+      text-align: center;
+    }
+    img.icon { width: 88px; height: 88px; border-radius: 22px; }
+    h1 { font-size: 1.25rem; margin: 16px 0 4px; }
+    p { color: var(--muted); margin: 0; }
+    .label { margin-top: 24px; font-size: .85rem; color: var(--muted); }
+    .code {
+      margin: 4px 0 0;
+      font: 700 2.4rem/1.1 ui-monospace, "SF Mono", Menlo, monospace;
+      letter-spacing: .3em;
+      padding-left: .3em; /* letter-spacing 오른쪽 여백 보정 */
+      color: var(--accent);
+    }
+    .actions { display: grid; gap: 10px; margin-top: 24px; }
+    .btn {
+      display: block;
+      padding: 13px 16px;
+      border-radius: 999px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      color: var(--text);
+      background: transparent;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    ol { text-align: left; color: var(--muted); padding-left: 1.2em; margin: 20px 0 0; }
+    li + li { margin-top: 4px; }
+    .error { color: #ff9db0; }
+    footer { margin-top: 20px; font-size: .75rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="icon" src="/icon.png" alt="">
+    <h1>구슬항아리 세션에 초대받았어요</h1>
+    <p id="lead">앱이 설치되어 있다면 아래 버튼으로 바로 참가할 수 있어요.</p>
+
+    <div id="codeBlock">
+      <div class="label">참가 코드</div>
+      <div class="code" id="code">——————</div>
+    </div>
+
+    <div class="actions" id="actions">
+      <a class="btn primary" id="openApp" href="#">앱에서 참가하기</a>
+      <button class="btn" id="copy" type="button">코드 복사</button>
+    </div>
+
+    <ol>
+      <li>구슬항아리 앱을 엽니다.</li>
+      <li>명단 패널의 세션 버튼(👥)을 누릅니다.</li>
+      <li>참가 코드를 입력하고 <b>참가</b>를 누릅니다.</li>
+    </ol>
+
+    <footer>구슬항아리 · based on Marble Roulette by lazygyu (MIT)</footer>
+  </main>
+
+  <script>
+    // 주소의 /j/{코드} 에서 참가 코드를 읽는다(헷갈리는 글자 0,O,1,I,L 은 쓰지 않는 6자리).
+    const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    const raw = (location.pathname.split('/j/')[1] || '').split('/')[0];
+    const code = decodeURIComponent(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const valid = code.length === 6 && [...code].every((c) => ALPHABET.includes(c));
+
+    const codeEl = document.getElementById('code');
+    const open = document.getElementById('openApp');
+    const copy = document.getElementById('copy');
+
+    if (!valid) {
+      document.getElementById('lead').textContent = '초대 링크가 올바르지 않아요. 호스트에게 다시 받아 주세요.';
+      document.getElementById('lead').classList.add('error');
+      document.getElementById('codeBlock').hidden = true;
+      document.getElementById('actions').hidden = true;
+    } else {
+      codeEl.textContent = code;
+      // Android: 앱이 있으면 앱으로, 없으면 이 페이지에 그대로 남는다.
+      const isAndroid = /Android/i.test(navigator.userAgent);
+      if (isAndroid) {
+        const fallback = encodeURIComponent(location.href);
+        open.href = `intent://${location.host}/j/${code}#Intent;scheme=https;package=com.werwe.hangari;S.browser_fallback_url=${fallback};end`;
+      } else {
+        // iOS 등은 아직 앱 링크를 지원하지 않는다: 코드 입력 안내만 보여 준다.
+        open.hidden = true;
+      }
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          copy.textContent = '복사했어요';
+        } catch {
+          copy.textContent = code;
+        }
+      });
+    }
+  </script>
+</body>
+</html>
