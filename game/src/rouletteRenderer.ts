@@ -41,6 +41,13 @@ const MAX_DISPLAY_WIDTH = 1920;
 /** High 해상도에서 캔버스 긴 변 상한 (물리 픽셀) */
 const HIGH_MAX_LONG_SIDE = 1920;
 
+/** 장애물 빛 번짐을 흉내 내는 선 겹: [빛 반경 대비 선 굵기, 불투명도] (넓고 옅은 것부터) */
+const GLOW_LAYERS: ReadonlyArray<readonly [number, number]> = [
+  [2.0, 0.06],
+  [1.2, 0.1],
+  [0.5, 0.18],
+];
+
 /**
  * - default: 화면 절반 크기 씬 캔버스에 그린 뒤 표시 캔버스(폭 최대 1920)로 늘려 복사
  * - high: 캔버스 하나를 화면 픽셀 크기로 두고 바로 그린다. 긴 변 최대 1920
@@ -393,48 +400,88 @@ export class RouletteRenderer {
     this.renderAdOverlay(renderParameters);
   }
 
-  private renderEntities(entities: MapEntityState[]) {
-    this.ctx.save();
-    entities.forEach((entity) => {
-      const transform = this.ctx.getTransform();
-      this.ctx.translate(entity.x, entity.y);
-      this.ctx.rotate(entity.angle);
-      this.ctx.fillStyle = entity.shape.color ?? this._theme.entity[entity.shape.type].fill;
-      this.ctx.strokeStyle = entity.shape.color ?? this._theme.entity[entity.shape.type].outline;
-      // shadowBlur 는 변환 행렬을 따르지 않는 물리 픽셀 값이라 배율을 직접 곱한다
-      this.ctx.shadowBlur = this._theme.entity[entity.shape.type].bloomRadius * this._pixelScale;
-      this.ctx.shadowColor =
-        entity.shape.bloomColor ?? entity.shape.color ?? this._theme.entity[entity.shape.type].bloom;
-      const shape = entity.shape;
-      switch (shape.type) {
-        case 'polyline':
-          if (shape.points.length > 0) {
-            this.ctx.beginPath();
-            this.ctx.moveTo(shape.points[0][0], shape.points[0][1]);
-            for (let i = 1; i < shape.points.length; i++) {
-              this.ctx.lineTo(shape.points[i][0], shape.points[i][1]);
-            }
-            this.ctx.stroke();
+  /** 장애물 모양별 경로. 모양 데이터는 스테이지 동안 바뀌지 않으므로 한 번 만들어 재사용한다 */
+  private readonly _shapePaths = new WeakMap<object, Path2D>();
+
+  private shapePath(shape: MapEntityState['shape']): Path2D {
+    let path = this._shapePaths.get(shape);
+    if (path) return path;
+    path = new Path2D();
+    switch (shape.type) {
+      case 'polyline':
+        if (shape.points.length > 0) {
+          path.moveTo(shape.points[0][0], shape.points[0][1]);
+          for (let i = 1; i < shape.points.length; i++) {
+            path.lineTo(shape.points[i][0], shape.points[i][1]);
           }
-          break;
-        case 'box': {
-          const w = shape.width * 2;
-          const h = shape.height * 2;
-          this.ctx.rotate(shape.rotation);
-          this.ctx.fillRect(-w / 2, -h / 2, w, h);
-          this.ctx.strokeRect(-w / 2, -h / 2, w, h);
-          break;
         }
-        case 'circle':
-          this.ctx.beginPath();
-          this.ctx.arc(0, 0, shape.radius, 0, Math.PI * 2, false);
-          this.ctx.stroke();
-          break;
+        break;
+      case 'box': {
+        const w = shape.width * 2;
+        const h = shape.height * 2;
+        path.rect(-w / 2, -h / 2, w, h);
+        break;
+      }
+      case 'circle':
+        path.arc(0, 0, shape.radius, 0, Math.PI * 2, false);
+        break;
+    }
+    this._shapePaths.set(shape, path);
+    return path;
+  }
+
+  /**
+   * 장애물 그리기.
+   *
+   * 예전에는 장애물마다 shadowBlur 로 빛 번짐을 줬는데, 모바일 WebView 에서 이것이 프레임의 대부분을 차지했다
+   * (SM-S916N, high 해상도: 켬 52~63fps / 끔 83~91fps). 그래서 블러 대신 같은 경로를
+   * 넓고 옅은 선 세 겹으로 먼저 그려 빛 번짐처럼 보이게 한다. 빛의 크기는 예전 블러 반경과
+   * 같은 화면 픽셀 크기가 되도록 현재 변환 배율로 환산한다.
+   */
+  private renderEntities(entities: MapEntityState[]) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const baseWidth = ctx.lineWidth;
+    // 월드 1단위가 화면에서 몇 물리 픽셀인지(카메라 줌·배율 포함)
+    const m = ctx.getTransform();
+    const pxPerUnit = Math.hypot(m.a, m.b) || 1;
+
+    entities.forEach((entity) => {
+      const shape = entity.shape;
+      const style = this._theme.entity[shape.type];
+      const path = this.shapePath(shape);
+
+      ctx.translate(entity.x, entity.y);
+      ctx.rotate(entity.angle);
+      if (shape.type === 'box') ctx.rotate(shape.rotation);
+
+      // 빛 번짐: 예전 shadowBlur(물리 px) 크기를 월드 단위로 바꿔 두 겹으로 칠한다
+      const glow = (style.bloomRadius * this._pixelScale) / pxPerUnit;
+      if (glow > 0) {
+        ctx.strokeStyle = shape.bloomColor ?? shape.color ?? style.bloom;
+        // 바깥으로 갈수록 옅어지도록 세 겹(넓고 옅게 → 좁고 진하게)
+        for (const [width, alpha] of GLOW_LAYERS) {
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = baseWidth + glow * width;
+          ctx.stroke(path);
+        }
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = baseWidth;
       }
 
-      this.ctx.setTransform(transform);
+      ctx.strokeStyle = shape.color ?? style.outline;
+      if (shape.type === 'box') {
+        ctx.fillStyle = shape.color ?? style.fill;
+        ctx.fill(path);
+      }
+      ctx.stroke(path);
+
+      ctx.setTransform(m);
     });
-    this.ctx.restore();
+    ctx.restore();
   }
 
   private renderEffects({ effects, camera }: RenderParameters) {
