@@ -1,0 +1,85 @@
+rules_version = '2';
+
+// 구슬항아리 세션 보안 규칙
+//
+// sessions/{code}                 세션(문서 id = 6자리 참가 코드)
+//   roster/{itemId}               명단 한 줄. 호스트가 관리, 참가자는 자기 줄의 스위치·면제만
+//   members/{uid}                 참가자. 본인이 만들고 나간다
+//   rounds/{roundId}              한 판 결과. 호스트만 기록
+//
+// 원칙: 참가 코드를 아는 로그인 사용자만 세션을 볼 수 있고(목록 조회 불가),
+// 명단과 기록은 호스트·참가자만 읽는다. 통계는 호스트 앱이 계산해서 쓴다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function sessionPath(code) {
+      return /databases/$(database)/documents/sessions/$(code);
+    }
+    function isHost(code) {
+      return signedIn() && get(sessionPath(code)).data.hostUid == request.auth.uid;
+    }
+    function isMember(code) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/sessions/$(code)/members/$(request.auth.uid));
+    }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    match /sessions/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && code.matches('^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$')
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.closed == false;
+      allow update: if isHost(code)
+        && request.resource.data.hostUid == resource.data.hostUid;
+      allow delete: if false;
+
+      match /roster/{itemId} {
+        allow read: if isHost(code) || isMember(code);
+        allow create, delete: if isHost(code);
+        allow update: if
+          // 호스트: 이름·갯수·스위치·통계 등 (참가자 연결 memberUid는 건드리지 않는다)
+          (isHost(code) && request.resource.data.get('memberUid', null) == resource.data.get('memberUid', null))
+          // 호스트: 참가자 연결 해제
+          || (isHost(code) && changedOnly(['memberUid']) && request.resource.data.memberUid == null)
+          // 참가자: 아직 아무도 고르지 않은 이름을 내 이름으로 고르기 (내 members 문서도 같이 바꿔야 함)
+          || (isMember(code)
+              && resource.data.get('memberUid', null) == null
+              && changedOnly(['memberUid'])
+              && request.resource.data.memberUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/sessions/$(code)/members/$(request.auth.uid)).data.rosterItemId == itemId)
+          // 참가자: 내 줄의 참가 스위치와 면제권 사용 (면제권이 있을 때만 켤 수 있음)
+          || (isMember(code)
+              && resource.data.get('memberUid', null) == request.auth.uid
+              && changedOnly(['enabled', 'exempt'])
+              && request.resource.data.enabled is bool
+              && request.resource.data.exempt is bool
+              && (request.resource.data.exempt == false || resource.data.exemptions > 0))
+          // 참가자: 나가면서 내 이름 연결 풀기
+          || (signedIn()
+              && resource.data.get('memberUid', null) == request.auth.uid
+              && changedOnly(['memberUid'])
+              && request.resource.data.memberUid == null);
+      }
+
+      match /members/{uid} {
+        allow read: if isHost(code) || isMember(code);
+        allow create: if signedIn() && request.auth.uid == uid
+          && get(sessionPath(code)).data.closed == false;
+        allow update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && (request.auth.uid == uid || isHost(code));
+      }
+
+      match /rounds/{roundId} {
+        allow read: if isHost(code) || isMember(code);
+        allow create: if isHost(code);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

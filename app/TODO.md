@@ -40,26 +40,28 @@
 
 ## 1. 세션 공유 / 참가
 
-- [ ] 백엔드 선택: **Firebase** 추천 (익명 Auth + Firestore + Cloud Functions + FCM)
-  - 실시간 동기화, 푸시, 서버 측 집계를 한 곳에서 처리할 수 있다.
-- [ ] 호스트가 "세션 만들기"를 누르면 6자리 참가 코드를 만들고, 공유 시트/QR로 초대한다.
-  - 초대 링크는 App Links(Android) / Universal Links(iOS)로 처리한다.
-    Firebase Dynamic Links는 서비스가 종료되어 쓸 수 없다.
-  - 1차 구현은 **코드 입력만으로도 충분**하다.
-- [ ] 참가자: 코드 입력 → 닉네임 → 명단 이름 연결 → FCM 토큰 등록.
-- [ ] 명단(roster)을 로컬 저장에서 세션 문서로 옮긴다. 참가자 화면에서는 실시간으로 읽기만 한다.
-- [ ] 참가자 화면: 게임 웹뷰 없이 명단, 최근 결과, 내 통계만 보여 주는 화면.
+- [x] 백엔드: **Firebase** 프로젝트 `werwe-hangari` (werwe.me 계정, Firestore 서울 asia-northeast3)
+- [x] 로그인: 앱 시작 시 익명 로그인, 세션 메뉴/참가자 화면에서 **구글 계정 연결**(uid 유지)
+  - 이미 쓰던 구글 계정이면 그 계정으로 전환한다(기기 변경 대비)
+  - Android 디버그 키 SHA-1/256 등록 완료. **배포용 키 지문은 배포 전에 추가 등록**해야 한다
+- [x] 호스트: 명단 패널의 세션 버튼 → "지금 명단으로 세션 만들기" → 6자리 코드(복사·공유)
+  - 세션 중에는 명단이 Firestore에서 실시간으로 오가고, 끝내면 마지막 명단·통계를 기기에 저장
+- [x] 참가자: 코드 입력 → 명단에서 내 이름 고르기 → 참가자 화면(게임 없음)
+  - 내 기록(연속·당첨·면제권), 참가 스위치, 면제권 사용, 최근 결과, 전체 명단
+  - 호스트가 결과를 올리면 참가자 앱에서 당첨 팝업이 뜬다(앱이 열려 있을 때)
+- [x] 보안 규칙 `firestore.rules`: 코드를 아는 사람만 세션 조회(목록 불가), 명단은 호스트·참가자만 읽기,
+      참가자는 자기 줄의 참가/면제만, 통계·결과는 호스트만. 실제 Firestore에서 시나리오 26개 검증
+- [ ] 초대 링크(App Links) / QR 코드
+- [ ] 호스트가 참가자를 내보내기, 이름 연결 해제 UI
+- [ ] 같은 구글 계정으로 다른 기기에서 호스트 이어 하기(지금은 세션 정보가 기기에만 저장됨)
 
-Firestore 구조(초안):
+Firestore 구조:
 
 ```
-sessions/{sessionId}
-  code, hostUid, createdAt, roster: [{id, name, count, enabled, memberUid?}]
-sessions/{sessionId}/members/{uid}
-  nickname, rosterName, fcmToken, joinedAt
-  stats: {played, wins, streak, exemptions, exemptionsUsed}
-sessions/{sessionId}/rounds/{roundId}
-  at, participants: [name...], winners: [name...], finishOrder: [name...], voided
+sessions/{code}                 hostUid, createdAt, closed, lastResult{roundId, winnerName, streak, exemptionIssued, exemptions}
+sessions/{code}/roster/{itemId} 명단 한 줄(RosterItem) + order + memberUid
+sessions/{code}/members/{uid}   nickname, rosterItemId, joinedAt
+sessions/{code}/rounds/{id}     at, winnerName, participants, exempted, finishOrder
 ```
 
 ## 2. 결과 푸시
@@ -95,7 +97,7 @@ sessions/{sessionId}/rounds/{roundId}
 ## 진행 순서 제안
 
 1. ~~결과 추출 브리지 + 로컬 통계/면제권~~ (완료)
-2. Firebase 연동: 세션 생성/참가(코드), 명단을 세션 문서로 이전
+2. ~~Firebase 연동: 세션 생성/참가(코드), 명단을 세션 문서로 이전~~ (완료)
 3. FCM 결과 푸시 (Android)
 4. 서버 측 통계와 면제권 + 통계 화면
 5. 초대 링크(App Links), iOS 푸시

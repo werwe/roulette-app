@@ -17,6 +17,7 @@ class RosterItem {
     this.streak = 0,
     this.exemptions = 0,
     this.exempt = false,
+    this.memberUid,
   });
 
   final String id;
@@ -39,6 +40,9 @@ class RosterItem {
   /// 다음 판에 면제권을 쓰기로 했는지. 게임을 시작할 때 면제권 1장을 쓴다.
   bool exempt;
 
+  /// 세션에서 이 이름을 고른 참가자의 uid(없으면 null). 참가자가 직접 정한다.
+  String? memberUid;
+
   /// 이번 판 추첨에 들어가는지.
   bool get participating => enabled && !exempt && name.isNotEmpty && count > 0;
 
@@ -52,6 +56,7 @@ class RosterItem {
     'streak': streak,
     'exemptions': exemptions,
     'exempt': exempt,
+    'memberUid': memberUid,
   };
 
   factory RosterItem.fromJson(Map<String, dynamic> json) => RosterItem(
@@ -64,6 +69,7 @@ class RosterItem {
     streak: json['streak'] as int? ?? 0,
     exemptions: json['exemptions'] as int? ?? 0,
     exempt: json['exempt'] as bool? ?? false,
+    memberUid: json['memberUid'] as String?,
   );
 }
 

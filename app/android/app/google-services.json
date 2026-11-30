@@ -12,7 +12,20 @@
           "package_name": "com.werwe.hangari"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "625824957776-gcj99km1dudat887n4o77oa8bm05jbdn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.werwe.hangari",
+            "certificate_hash": "77954c05aac9ed30d3264e1bb32a78b8e3d4c172"
+          }
+        },
+        {
+          "client_id": "625824957776-cv55glv920k17mgp0o417ei4u77bu1o4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCf21IljOWpM6Ch_Y2y5KdQ1qGws4WpW2g"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "625824957776-cv55glv920k17mgp0o417ei4u77bu1o4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "625824957776-vkjr2u8uamhg1j1edhhs3512ditimsiv.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.werwe.hangari"
+              }
+            }
+          ]
         }
       }
     }
