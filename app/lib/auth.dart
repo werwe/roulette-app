@@ -56,6 +56,26 @@ class Auth {
     }
   }
 
+  /// 로그아웃: 이 기기에서 구글 계정 연결을 끊고 새 익명 사용자로 다시 시작한다.
+  /// 다시 "구글 계정 연결"을 누르면 그 구글 계정의 원래 사용자로 돌아간다.
+  /// (세션 중에는 uid가 바뀌면 권한을 잃으므로 화면에서 막는다.)
+  static Future<void> signOut() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        if (!_googleReady) {
+          await GoogleSignIn.instance.initialize();
+          _googleReady = true;
+        }
+        // 다음 연결 때 계정을 다시 고를 수 있게 기기 쪽 선택도 지운다.
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {
+        // 웹 방식으로 연결했던 경우 등: Firebase 로그아웃만 하면 된다.
+      }
+    }
+    await _auth.signOut();
+    await _auth.signInAnonymously();
+  }
+
   static bool _googleReady = false;
 
   /// 기기의 구글 계정을 고르게 하고 Firebase용 자격 증명을 만든다. 취소하면 null.

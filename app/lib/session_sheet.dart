@@ -268,8 +268,44 @@ class _SessionSheetState extends State<SessionSheet> {
             onPressed: _busy ? null : _linkGoogle,
             icon: const Icon(Icons.link),
             label: const Text('구글 계정 연결'),
+          )
+        else
+          TextButton.icon(
+            onPressed: _busy ? null : _signOut,
+            icon: const Icon(Icons.logout),
+            label: const Text('로그아웃'),
           ),
       ],
     ),
   );
+
+  Future<void> _signOut() async {
+    // 세션 중에 사용자가 바뀌면 호스트 권한을 잃으므로 먼저 끝내게 한다.
+    if (SessionInfo.current.value != null) {
+      setState(() => _error = '세션을 끝낸 뒤에 로그아웃할 수 있습니다');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('로그아웃할까요?'),
+        content: Text(
+          '이 기기에서 ${Auth.label} 연결을 끊고 익명으로 다시 시작합니다.\n'
+          '나중에 "구글 계정 연결"을 누르면 이 계정으로 돌아옵니다.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('로그아웃'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run(Auth.signOut);
+  }
 }

@@ -436,7 +436,8 @@ class _ParticipantPageState extends State<ParticipantPage> {
 
   Future<void> _accountMenu() async {
     if (Auth.isGoogleLinked) {
-      _toast('계정: ${Auth.label}');
+      // 세션 중에 사용자가 바뀌면 참가 권한을 잃으므로, 로그아웃은 나간 뒤에 한다.
+      _toast('계정: ${Auth.label} · 로그아웃은 세션에서 나간 뒤 세션 메뉴에서 할 수 있습니다');
       return;
     }
     final ok = await showDialog<bool>(
