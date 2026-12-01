@@ -2,6 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'roster.dart';
 
+/// 이름으로 정해지는 구슬 색(같은 이름은 항상 같은 색).
+Color marbleColor(String name) {
+  var h = 0;
+  for (final c in name.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return HSLColor.fromAHSL(1, (h % 360).toDouble(), 0.85, 0.68).toColor();
+}
+
+/// 명단 한 줄.
+/// [구슬 아바타] [이름 · 나 / 기록 한 줄 · 면제권] [구슬 수 −n+] [참가 스위치]
+/// - 이름 줄을 누르면 수정, 길게 눌러 끌면 순서 변경, 왼쪽으로 밀면 삭제
+/// - 참가하지 않는 사람은 흐리게
 class RosterTile extends StatelessWidget {
   const RosterTile({
     super.key,
@@ -16,9 +29,6 @@ class RosterTile extends StatelessWidget {
 
   final RosterItem item;
 
-  /// 로그인한 내 계정과 연결된 이름이면 "나" 표시를 붙인다.
-  final bool isMe;
-
   /// 게임 진행 중에는 면제권 버튼을 잠근다.
   final bool locked;
   final ValueChanged<bool> onToggle;
@@ -26,86 +36,269 @@ class RosterTile extends StatelessWidget {
   final ValueChanged<bool> onExempt;
   final VoidCallback onTap;
 
+  /// 로그인한 내 계정과 연결된 이름이면 "나" 표시를 붙인다.
+  final bool isMe;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dim = item.participating ? null : theme.disabledColor;
-    final stats = [
-      if (item.streak > 0) '🔥 연속 ${item.streak}',
-      '당첨 ${item.wins}/${item.played}',
-      if (item.exemptions > 0) '🎟️ 면제권 ${item.exemptions}',
-    ].join(' · ');
+    final scheme = theme.colorScheme;
+    final on = item.participating;
+    final muted = scheme.onSurfaceVariant;
 
-    Widget? exemptButton;
+    final meta = [
+      if (item.streak > 0) '🔥 ${item.streak}연속',
+      '당첨 ${item.wins}/${item.played}',
+      if (item.exemptions > 0) '🎟️ ${item.exemptions}',
+    ].join('  ·  ');
+
+    Widget? exemptChip;
     if (item.exempt) {
-      exemptButton = InputChip(
-        label: const Text('면제 중'),
-        avatar: const Icon(Icons.shield, size: 16),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onDeleted: locked ? null : () => onExempt(false),
-        deleteButtonTooltipMessage: '면제 취소',
+      exemptChip = _SmallChip(
+        label: '면제 중',
+        icon: Icons.close,
+        color: const Color(0xFFFFD86B),
+        onTap: locked ? null : () => onExempt(false),
       );
     } else if (item.exemptions > 0 && item.enabled) {
-      exemptButton = FilledButton.tonal(
-        style: FilledButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-        ),
-        onPressed: locked ? null : () => onExempt(true),
-        child: const Text('면제권 사용'),
+      exemptChip = _SmallChip(
+        label: '면제권 사용',
+        color: const Color(0xFFFFD86B),
+        onTap: locked ? null : () => onExempt(true),
       );
     }
 
-    return ListTile(
-      contentPadding: const EdgeInsets.only(left: 8, right: 40),
+    return InkWell(
       onTap: onTap,
-      leading: Switch(
-        value: item.enabled && !item.exempt,
-        // 면제 중에는 스위치 대신 "면제 중" 칩으로 취소한다.
-        onChanged: item.exempt ? null : onToggle,
-      ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              item.name,
-              style: TextStyle(color: dim),
-              overflow: TextOverflow.ellipsis,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            AnimatedOpacity(
+              opacity: on ? 1 : 0.35,
+              duration: const Duration(milliseconds: 150),
+              child: _MarbleAvatar(name: item.name),
             ),
-          ),
-          if (isMe) ...[
-            const SizedBox(width: 6),
-            Icon(Icons.person, size: 16, color: theme.colorScheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AnimatedOpacity(
+                opacity: on ? 1 : 0.55,
+                duration: const Duration(milliseconds: 150),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (isMe) ...[
+                          const SizedBox(width: 6),
+                          _Tag(text: '나', color: scheme.primary),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                    if (exemptChip != null) ...[
+                      const SizedBox(height: 6),
+                      exemptChip,
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _CountStepper(value: item.count, dim: !on, onChanged: onCount),
+            Transform.scale(
+              scale: 0.8,
+              child: Switch(
+                value: item.enabled && !item.exempt,
+                // 면제 중에는 스위치 대신 "면제 중" 칩으로 취소한다.
+                onChanged: item.exempt ? null : onToggle,
+              ),
+            ),
           ],
-          if (exemptButton != null) ...[const SizedBox(width: 8), exemptButton],
-        ],
+        ),
       ),
-      subtitle: Text(stats, style: theme.textTheme.bodySmall),
-      trailing: Row(
+    );
+  }
+}
+
+/// 이름 첫 글자가 들어간 구슬 모양 원.
+class _MarbleAvatar extends StatelessWidget {
+  const _MarbleAvatar({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = marbleColor(name);
+    final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
+    return Container(
+      width: 38,
+      height: 38,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(-0.35, -0.45),
+          radius: 0.9,
+          colors: [
+            Color.lerp(c, Colors.white, 0.55)!,
+            c,
+            Color.lerp(c, Colors.black, 0.35)!,
+          ],
+          stops: const [0, 0.55, 1],
+        ),
+        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 8)],
+      ),
+      child: Text(
+        initial.toUpperCase(),
+        style: const TextStyle(
+          color: Color(0xFF0B1424),
+          fontWeight: FontWeight.w800,
+          fontSize: 15,
+        ),
+      ),
+    );
+  }
+}
+
+/// 구슬 수: − 값 + 를 한 덩어리 알약 모양으로.
+class _CountStepper extends StatelessWidget {
+  const _CountStepper({
+    required this.value,
+    required this.onChanged,
+    this.dim = false,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget button(IconData icon, VoidCallback? onTap) => InkResponse(
+      onTap: onTap,
+      radius: 18,
+      child: SizedBox(
+        width: 30,
+        height: 32,
+        child: Icon(
+          icon,
+          size: 16,
+          color: onTap == null
+              ? scheme.onSurface.withValues(alpha: 0.25)
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: const Icon(Icons.remove),
-            onPressed: item.count > 1 ? () => onCount(item.count - 1) : null,
-          ),
+          button(Icons.remove, value > 1 ? () => onChanged(value - 1) : null),
           SizedBox(
-            width: 28,
+            width: 26,
             child: Text(
-              '${item.count}',
+              '$value',
               textAlign: TextAlign.center,
-              style: TextStyle(color: dim, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: dim
+                    ? scheme.onSurface.withValues(alpha: 0.5)
+                    : scheme.onSurface,
+              ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => onCount(item.count + 1),
-          ),
+          button(Icons.add, () => onChanged(value + 1)),
         ],
       ),
     );
   }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+class _SmallChip extends StatelessWidget {
+  const _SmallChip({
+    required this.label,
+    required this.color,
+    this.icon,
+    this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color.withValues(alpha: 0.14),
+    shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: 0.5))),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '🎟️ $label',
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (icon != null) ...[
+              const SizedBox(width: 4),
+              Icon(icon, size: 14, color: color),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// 당첨 팝업: 게임과 같은 어두운 네온 톤의 카드.

@@ -519,6 +519,47 @@ class _RoulettePageState extends State<RoulettePage> {
     );
   }
 
+  void _openSessionSheet() => SessionSheet.show(
+    context,
+    items: _items,
+    // 세션을 끝내면 마지막 명단·통계를 기기에 저장해 혼자 쓰기로 돌아간다.
+    onEnded: () => _store.save(_items),
+    onSignedIn: _ensureSelfInRoster,
+  );
+
+  /// 목록 맨 아래의 "+ 이름 추가" 줄.
+  Widget _addRow(ThemeData theme) => InkWell(
+    key: const ValueKey('add-row'),
+    onTap: _editItem,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: theme.colorScheme.primary.withValues(alpha: 0.6),
+                width: 1.5,
+              ),
+            ),
+            child: Icon(Icons.add, color: theme.colorScheme.primary),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            '이름 추가',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _buildPanel(
     ThemeData theme,
     double maxHeight,
@@ -561,73 +602,105 @@ class _RoulettePageState extends State<RoulettePage> {
                 ),
               ),
             ),
+            // 헤더: 제목·요약 | 세션 코드 칩 | 세션 버튼 | 더보기
             Padding(
-              padding: const EdgeInsets.only(left: 16, right: 4),
+              padding: const EdgeInsets.fromLTRB(20, 0, 4, 4),
               child: Row(
                 children: [
-                  // 아이콘 버튼 4개가 들어갈 자리를 먼저 주고, 제목·숫자는 남은 폭에서 줄인다.
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: _hostCode == null ? '명단' : '명단 · $_hostCode',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          TextSpan(
-                            text:
-                                '  $enabledCount/${_items.length}명 · 구슬 $total개',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  Text(
+                    '명단',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '참가 $enabledCount · 구슬 $total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (_hostCode != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: ActionChip(
+                        avatar: const Icon(
+                          Icons.circle,
+                          size: 10,
+                          color: Colors.tealAccent,
+                        ),
+                        label: Text(_hostCode!),
+                        labelStyle: theme.textTheme.labelMedium?.copyWith(
+                          letterSpacing: 1.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onPressed: busy ? null : _openSessionSheet,
+                      ),
+                    ),
                   IconButton(
                     tooltip: '세션',
                     isSelected: _hostCode != null,
                     icon: const Icon(Icons.groups_outlined),
                     selectedIcon: const Icon(Icons.groups),
-                    onPressed: busy
-                        ? null
-                        : () => SessionSheet.show(
-                            context,
-                            items: _items,
-                            // 세션을 끝내면 마지막 명단·통계를 기기에 저장해 혼자 쓰기로 돌아간다.
-                            onEnded: () => _store.save(_items),
-                            onSignedIn: _ensureSelfInRoster,
-                          ),
+                    onPressed: busy ? null : _openSessionSheet,
                   ),
-                  IconButton(
-                    tooltip: '정보',
-                    icon: const Icon(Icons.info_outline),
-                    // 앱 정보: 현재 버전, 업데이트 확인, 오픈소스 라이선스
-                    onPressed: () => AppInfoSheet.show(context),
-                  ),
-                  IconButton(
-                    tooltip: '새로고침',
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () => _web.reload(),
-                  ),
-                  IconButton(
-                    tooltip: '추가',
-                    icon: const Icon(Icons.person_add_alt_1),
-                    onPressed: () => _editItem(),
+                  PopupMenuButton<String>(
+                    tooltip: '더보기',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (v) {
+                      if (v == 'info') AppInfoSheet.show(context);
+                      if (v == 'reload') _web.reload();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'info',
+                        child: ListTile(
+                          leading: Icon(Icons.info_outline),
+                          title: Text('앱 정보 · 업데이트'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'reload',
+                        child: ListTile(
+                          leading: Icon(Icons.refresh),
+                          title: Text('게임 다시 불러오기'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
+            const Divider(height: 1),
             Flexible(
               child: _items.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text('오른쪽 위 + 버튼으로 명단을 추가하세요'),
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                          child: Text(
+                            '추첨할 이름을 추가하세요',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        _addRow(theme),
+                      ],
                     )
                   : ReorderableListView.builder(
                       shrinkWrap: true,
                       padding: EdgeInsets.zero,
+                      footer: _addRow(theme),
                       itemCount: _items.length,
                       onReorderItem: (from, to) => _commit(
                         () => _items.insert(to, _items.removeAt(from)),
@@ -659,23 +732,46 @@ class _RoulettePageState extends State<RoulettePage> {
                       },
                     ),
             ),
+            const Divider(height: 1),
+            // 아래: 섞기(보조) + 시작(주 버튼)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Row(
                 children: [
-                  Expanded(
+                  SizedBox(
+                    height: 52,
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
                       onPressed: busy ? null : _shuffle,
-                      icon: const Icon(Icons.shuffle),
+                      icon: const Icon(Icons.shuffle, size: 20),
                       label: const Text('섞기'),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: busy ? null : _start,
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text(busy ? '진행 중' : '시작'),
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onPressed: busy ? null : _start,
+                        icon: Icon(
+                          busy ? Icons.hourglass_top : Icons.play_arrow_rounded,
+                          size: 26,
+                        ),
+                        label: Text(busy ? '진행 중' : '시작'),
+                      ),
                     ),
                   ),
                 ],
