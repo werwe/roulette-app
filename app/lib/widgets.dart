@@ -108,79 +108,189 @@ class RosterTile extends StatelessWidget {
   }
 }
 
+/// 당첨 팝업: 게임과 같은 어두운 네온 톤의 카드.
+/// - 빛나는 트로피 엠블럼, "당첨" 라벨, 큰 당첨자 이름, 연속 배지
+/// - 3연속(면제권 발급)이면 큰 면제권 아이콘과 한 줄 안내만 보여 준다
 class WinnerDialog extends StatelessWidget {
   const WinnerDialog({super.key, required this.outcome});
 
   final RoundOutcome outcome;
 
+  static const _neon = Color(0xFF5FF6FF);
+  static const _gold = Color(0xFFFFD86B);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final winner = outcome.winner;
-    return AlertDialog(
-      icon: const Text('🎯', style: TextStyle(fontSize: 40)),
-      title: const Text('당첨'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            outcome.winnerName,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+    final issued = outcome.exemptionIssued;
+    final inRoster = outcome.winner != null;
+    final accent = issued ? _gold : _neon;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 36),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.85, end: 1),
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutBack,
+        builder: (context, scale, child) => Transform.scale(
+          scale: scale,
+          child: Opacity(
+            opacity: ((scale - 0.85) / 0.15).clamp(0, 1),
+            child: child,
           ),
-          const SizedBox(height: 8),
-          if (winner != null)
-            Text(
-              '🔥 ${outcome.streak}연속 당첨',
-              style: theme.textTheme.titleMedium,
-            ),
-          if (outcome.exemptionIssued) ...[
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.tertiaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    '🎟️ 면제권 발급',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onTertiaryContainer,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$streakForExemption연속 당첨으로 면제권 1장을 받았습니다.\n'
-                    '보유 ${winner!.exemptions}장 · 연속 기록은 0부터 다시 셉니다.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: theme.colorScheme.onTertiaryContainer,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (winner == null)
-            Text(
-              '명단에 없는 이름이라 통계에 반영하지 않았습니다.',
-              style: theme.textTheme.bodySmall,
-            ),
-        ],
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('확인'),
         ),
-      ],
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF13284A), Color(0xFF070D1C)],
+            ),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.55),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.28),
+                blurRadius: 32,
+                spreadRadius: 1,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Emblem(
+                color: accent,
+                icon: issued ? null : Icons.emoji_events_rounded,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                '당첨',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: accent,
+                  letterSpacing: 6,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  outcome.winnerName,
+                  maxLines: 1,
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (issued)
+                Text(
+                  '$streakForExemption연속 이시네요, 면제권을 넣어드렸어요',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    height: 1.4,
+                  ),
+                )
+              else if (inRoster && outcome.streak > 0)
+                _Pill(text: '🔥 ${outcome.streak}연속', color: accent)
+              else if (!inRoster)
+                Text(
+                  '명단에 없는 이름이에요',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.white54,
+                  ),
+                ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: const Color(0xFF04121A),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('확인'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// 빛나는 원형 엠블럼. icon 이 없으면 큰 면제권(🎟️)을 보여 준다.
+class _Emblem extends StatelessWidget {
+  const _Emblem({required this.color, this.icon});
+
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final big = icon == null;
+    final size = big ? 112.0 : 88.0;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            color.withValues(alpha: 0.35),
+            color.withValues(alpha: 0.06),
+          ],
+        ),
+        border: Border.all(color: color.withValues(alpha: 0.7), width: 2),
+        boxShadow: [
+          BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 28),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: big
+          ? const Text('🎟️', style: TextStyle(fontSize: 60))
+          : Icon(icon, size: 48, color: color),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.45)),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(color: color, fontWeight: FontWeight.w700),
+    ),
+  );
 }
 
 class ItemDialog extends StatefulWidget {
