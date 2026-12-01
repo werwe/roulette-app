@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'app_update.dart';
 import 'auth.dart';
 import 'firebase_options.dart';
 import 'game_server.dart';
@@ -602,12 +603,8 @@ class _RoulettePageState extends State<RoulettePage> {
                   IconButton(
                     tooltip: '정보',
                     icon: const Icon(Icons.info_outline),
-                    onPressed: () => showLicensePage(
-                      context: context,
-                      applicationName: '구슬항아리',
-                      applicationLegalese:
-                          'Based on Marble Roulette by lazygyu (MIT License).',
-                    ),
+                    // 앱 정보: 현재 버전, 업데이트 확인, 오픈소스 라이선스
+                    onPressed: () => AppInfoSheet.show(context),
                   ),
                   IconButton(
                     tooltip: '새로고침',
