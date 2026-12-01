@@ -1,12 +1,11 @@
 {
   "versionName": "1.0.0",
-  "build": 2,
-  "tag": "v0.1",
+  "build": 3,
+  "tag": "v0.2",
   "publishedAt": "2026-12-01",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "결과 푸시: 앱이 꺼져 있어도 당첨 결과 알림",
-    "당첨 팝업 새 디자인",
-    "게임 프레임 개선"
+    "앱 정보 화면과 업데이트 확인 추가",
+    "이제 앱 안에서 새 버전을 확인하고 받을 수 있어요"
   ]
 }
