@@ -268,7 +268,8 @@ class _RoulettePageState extends State<RoulettePage> {
   (function attach(){
     var st = document.querySelector('.settings');
     var lastBtn = document.querySelector('.btn-last-winner');
-    if (!st || !lastBtn) { setTimeout(attach, 200); return; }
+    // 게임은 물리 엔진(wasm)이 준비된 뒤에야 버튼에 반응한다. 그 전에 누르면 무시되므로 준비를 기다린다.
+    if (!st || !lastBtn || !window.roulette || !window.roulette.isReady) { setTimeout(attach, 200); return; }
     lastBtn.click();
     // 해상도는 앱이 정한다(웹 설정 패널은 숨김). Ultra는 프레임이 떨어져 High를 쓴다.
     if (window.roulette && window.roulette.getResolution() !== 'high') window.roulette.setResolution('high');

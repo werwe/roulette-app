@@ -118,7 +118,8 @@
 
 
   let ready = false;
-  let winnerType = 'first';
+  // 앱 내장판은 항상 마지막으로 들어온 구슬이 당첨이다(앱이 버튼을 누르기 전에도 그렇게 시작)
+  let winnerType = 'last';
 
   document.addEventListener('DOMContentLoaded', () => {
     initialize();
@@ -319,8 +320,8 @@
           <span data-trans>The winner is</span>
         </label>
         <div class="btn-group">
-          <button class="btn-winner btn-first-winner active" data-trans>First</button>
-          <button class="btn-winner btn-last-winner" data-trans>Last</button>
+          <button class="btn-winner btn-first-winner" data-trans>First</button>
+          <button class="btn-winner btn-last-winner active" data-trans>Last</button>
           <input type="number" id="in_winningRank" value="1" min="1" />
           <button class="btn-winner btn-multi-winner" data-trans>Multiple</button>
         </div>
