@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_update.dart';
 import 'auth.dart';
 import 'push.dart';
 import 'roster.dart';
@@ -251,6 +252,24 @@ class _ParticipantPageState extends State<ParticipantPage> {
             tooltip: '나가기',
             icon: const Icon(Icons.logout),
             onPressed: _confirmLeave,
+          ),
+          // 세션에서 나가지 않고도 앱 정보·업데이트를 볼 수 있게 한다.
+          PopupMenuButton<String>(
+            tooltip: '더보기',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) {
+              if (v == 'info') AppInfoSheet.show(context);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'info',
+                child: ListTile(
+                  leading: Icon(Icons.info_outline),
+                  title: Text('앱 정보 · 업데이트'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),
