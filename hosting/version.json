@@ -1,12 +1,10 @@
 {
   "versionName": "1.0.0",
-  "build": 5,
-  "tag": "v0.4",
+  "build": 6,
+  "tag": "v0.5",
   "publishedAt": "2026-12-01",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "세션에서 나간 뒤 다시 참가하기 쉬워졌어요",
-    "참가자 화면에서도 업데이트 확인",
-    "명단 패널에 세션 버튼"
+    "당첨 기준이 '마지막'이 아니라 '첫 번째'로 시작되던 문제를 고쳤어요"
   ]
 }
