@@ -70,12 +70,25 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
-          xcrun simctl launch --console-pty "$UDID" com.werwe.hangari > sim-console.txt 2>&1 &
-          sleep 40
+          # 앱 로그를 실행 전부터 계속 받는다
+          xcrun simctl spawn "$UDID" log stream --style compact --level debug \
+            --predicate 'process == "Runner" OR subsystem BEGINSWITH "com.werwe" OR eventMessage CONTAINS "flutter"' \
+            > sim-log.txt 2>&1 &
+          LOGPID=$!
+          xcrun simctl launch "$UDID" com.werwe.hangari | tee sim-launch.txt
+          for t in 10 20 30 40 50; do
+            sleep 10
+            if xcrun simctl spawn "$UDID" launchctl list | grep -q "com.werwe.hangari"; then
+              echo "running after ${t}s"
+            else
+              echo "NOT running after ${t}s"
+            fi
+          done
           xcrun simctl io "$UDID" screenshot ios-sim.png
-          xcrun simctl spawn "$UDID" log show --last 3m --style compact \
-            --predicate 'process == "Runner"' > sim-log.txt || true
-          # 앱이 살아 있는지 확인(죽었으면 실패)
+          kill $LOGPID || true
+          mkdir -p crash
+          cp ~/Library/Logs/DiagnosticReports/*Runner* crash/ 2>/dev/null || true
+          ls -la crash
           xcrun simctl spawn "$UDID" launchctl list | grep -i com.werwe.hangari
 
       - name: Upload screenshot and logs
@@ -85,6 +98,7 @@ jobs:
           name: ios-simulator
           path: |
             app/ios-sim.png
-            app/sim-console.txt
+            app/sim-launch.txt
             app/sim-log.txt
+            app/crash/
           if-no-files-found: warn
