@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
+import 'push.dart';
 import 'roster.dart';
 import 'session.dart';
 import 'widgets.dart';
@@ -51,6 +52,8 @@ class _ParticipantPageState extends State<ParticipantPage> {
       final user = await Auth.ensureSignedIn();
       if (!mounted) return;
       _uid = user.uid;
+      // 앱이 꺼져 있어도 결과를 받을 수 있게 푸시 토큰을 등록한다(권한 요청 포함).
+      unawaited(Push.register(user.uid));
       _subs
         ..add(_repo.watchSession(code).listen(_onSession, onError: _onError))
         ..add(
@@ -127,18 +130,50 @@ class _ParticipantPageState extends State<ParticipantPage> {
     return null;
   }
 
+  /// 지금 열려 있는 결과 팝업(없으면 null)과 그 번호.
+  Route<dynamic>? _resultRoute;
+  int _openResult = 0;
+  int _resultSeq = 0;
+
+  /// 결과 팝업. 앱이 백그라운드에 있는 동안 결과가 여러 번 바뀌면 팝업이 겹치므로,
+  /// 이미 열려 있는 결과 팝업은 닫고 최신 결과 하나만 보여 준다.
   Future<void> _showResult(SessionResult r) async {
-    await showDialog<void>(
+    // 위에 다른 창이 떠 있어도 결과 팝업만 정확히 닫는다.
+    final old = _resultRoute;
+    if (old != null && old.isActive && mounted) {
+      Navigator.of(context).removeRoute(old);
+    }
+    final id = ++_resultSeq;
+    _openResult = id;
+    // showDialog 대신 DialogRoute 를 직접 만들어, 화면이 그려지기 전(백그라운드)에도
+    // 이 팝업을 바로 기억한다. 그래야 다음 결과가 오면 정확히 이것을 닫을 수 있다.
+    // 명단 갱신보다 결과가 먼저 올 수 있으므로, 면제권 보유 수는 결과에 실린 값을 쓴다.
+    final found = _byName(r.winnerName);
+    final winner = found == null
+        ? null
+        : (RosterItem.fromJson(found.toJson())
+            ..exemptions = r.exemptionIssued
+                ? (r.exemptions > found.exemptions
+                      ? r.exemptions
+                      : found.exemptions)
+                : found.exemptions);
+    final route = DialogRoute<void>(
       context: context,
       builder: (_) => WinnerDialog(
         outcome: RoundOutcome(
           winnerName: r.winnerName,
-          winner: _byName(r.winnerName),
+          winner: winner,
           streak: r.streak,
           exemptionIssued: r.exemptionIssued,
         ),
       ),
     );
+    _resultRoute = route;
+    await Navigator.of(context).push(route);
+    if (_openResult == id) {
+      _openResult = 0;
+      _resultRoute = null;
+    }
   }
 
   Future<void> _act(Future<void> Function() action) async {

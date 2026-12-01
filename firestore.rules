@@ -28,6 +28,11 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
+    // 사용자별 개인 정보(푸시 토큰). 본인만 읽고 쓴다. 푸시는 Cloud Function(관리자 권한)이 읽어서 보낸다.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     match /sessions/{code} {
       allow get: if signedIn();
       allow list: if false;

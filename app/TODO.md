@@ -71,17 +71,15 @@ sessions/{code}/rounds/{id}     at, winnerName, participants, exempted, finishOr
 ## 2. 결과 푸시
 
 - [x] **결과 추출** (웹 → 앱): 구현 완료
-  - 게임 종료 = `.settings`의 `hide` 클래스가 빠지는 순간(이미 `RouletteBridge`로 감지 중).
-  - 당첨자: `window.roulette._result` → 구슬 배열(`name` 필드). 앱은 "마지막" 모드로 고정하므로 1명이다.
-  - 도착 순서 전체: `window.roulette._winners` → `[{id, name}, ...]`.
-  - 종료 시점에 위 값을 `RouletteBridge.postMessage(JSON)`으로 보낸다.
-  - ⚠️ `_`로 시작하는 내부 필드라 게임이 업데이트되면 깨질 수 있다. 깨지면 결과 없이 "종료"만 보내도록 대비한다.
-- [ ] 호스트 앱이 결과를 받으면 `rounds` 문서를 만든다.
-- [ ] Cloud Function `onCreate(rounds)` → 세션 참가자 FCM 토큰으로 푸시를 보낸다.
-  - 문구 예: "🎯 이번 당첨: 지훈 (3연속! 면제권 획득)"
-- [ ] 같은 이름 구슬이 여러 개(`A*2`)여도 집계는 **이름 기준**으로 한다.
+- [x] 호스트 앱이 결과를 `rounds` 문서로 기록(당첨자, 연속, 면제권 발급 포함)
+- [x] Cloud Function `notifyRoundResult` (functions/, asia-northeast3): 새 라운드 → 세션 참가자에게 FCM 푸시
+  - 당첨 본인: "🎯 당첨됐어요!", 나머지: "🎯 이번 당첨: 이름" + 연속/면제권
+  - 같은 세션 알림은 하나로 교체(tag), 만료 토큰 자동 삭제
+  - 토큰은 `users/{uid}.fcmToken` (본인만 읽기/쓰기). 참가자가 세션에 들어오면 권한 요청 후 저장
+- [x] 기기에서 확인: 백그라운드 알림 수신(다른 사람/본인+면제권), 앱 복귀 시 최신 결과 팝업 하나만
 - [ ] 호스트가 "이번 판 무효"를 누를 수 있게 한다(`voided`). 이미 보낸 통계는 되돌린다.
-- [ ] iOS 푸시는 APNs 키와 Xcode가 필요하다(현재 Xcode 미설치). Android부터 진행한다.
+- [ ] iOS 푸시는 APNs 키와 Xcode가 필요하다(현재 Xcode 미설치).
+- [ ] firebase_messaging 17 의 새 방식(register/onRegistered, FID 직접 전송)으로 옮기기
 
 ## 3. 통계 / 면제권
 
@@ -102,6 +100,6 @@ sessions/{code}/rounds/{id}     at, winnerName, participants, exempted, finishOr
 
 1. ~~결과 추출 브리지 + 로컬 통계/면제권~~ (완료)
 2. ~~Firebase 연동: 세션 생성/참가(코드), 명단을 세션 문서로 이전~~ (완료)
-3. FCM 결과 푸시 (Android)
+3. ~~FCM 결과 푸시 (Android)~~ (완료)
 4. 서버 측 통계와 면제권 + 통계 화면
 5. ~~초대 링크(App Links)~~ (완료), iOS 푸시

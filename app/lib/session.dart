@@ -213,6 +213,8 @@ class SessionRepo {
       ..set(round, {
         'at': FieldValue.serverTimestamp(),
         'winnerName': outcome.winnerName,
+        'streak': outcome.streak,
+        'exemptionIssued': outcome.exemptionIssued,
         'participants': participants,
         'exempted': exempted,
         'finishOrder': finishOrder,
