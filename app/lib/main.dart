@@ -59,6 +59,7 @@ class MarbleRouletteApp extends StatelessWidget {
     return MaterialApp(
       title: '구슬항아리',
       navigatorKey: InviteHandler.navigatorKey,
+      scaffoldMessengerKey: InviteHandler.messengerKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.teal,
@@ -643,13 +644,14 @@ class _RoulettePageState extends State<RoulettePage> {
                         onPressed: busy ? null : _openSessionSheet,
                       ),
                     ),
-                  IconButton(
-                    tooltip: '세션',
-                    isSelected: _hostCode != null,
-                    icon: const Icon(Icons.groups_outlined),
-                    selectedIcon: const Icon(Icons.groups),
-                    onPressed: busy ? null : _openSessionSheet,
-                  ),
+                  // 세션 중이 아니면 "세션" 이라고 적힌 버튼으로 입구를 분명히 보여 준다.
+                  // (호스트 중에는 위의 코드 칩이 세션 메뉴를 연다)
+                  if (_hostCode == null)
+                    TextButton.icon(
+                      onPressed: busy ? null : _openSessionSheet,
+                      icon: const Icon(Icons.groups_outlined, size: 20),
+                      label: const Text('세션'),
+                    ),
                   PopupMenuButton<String>(
                     tooltip: '더보기',
                     icon: const Icon(Icons.more_vert),

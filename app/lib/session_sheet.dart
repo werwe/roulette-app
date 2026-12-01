@@ -89,9 +89,12 @@ class _SessionSheetState extends State<SessionSheet> {
     if (!codePattern.hasMatch(code)) {
       throw const SessionError('참가 코드 6자리를 확인해 주세요');
     }
-    final user = await Auth.ensureSignedIn();
-    await _repo.join(code, uid: user.uid, nickname: user.displayName);
-    await SessionInfo.set(SessionInfo(code, SessionRole.member));
+    await joinAsMember(code);
+    if (mounted) Navigator.pop(context);
+  });
+
+  Future<void> _rejoin(String code) => _run(() async {
+    await joinAsMember(code);
     if (mounted) Navigator.pop(context);
   });
 
@@ -174,6 +177,39 @@ class _SessionSheetState extends State<SessionSheet> {
   }
 
   List<Widget> _idleSection(ThemeData theme) => [
+    // 최근에 참가했던 세션: 코드를 다시 입력하지 않고 바로 들어간다.
+    ValueListenableBuilder<String?>(
+      valueListenable: SessionInfo.lastJoined,
+      builder: (context, last, _) {
+        if (last == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Card(
+            margin: EdgeInsets.zero,
+            color: theme.colorScheme.primaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.history),
+              title: Text('최근 참가한 세션 $last'),
+              subtitle: const Text('나간 세션에 다시 들어가요'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton(
+                    onPressed: _busy ? null : () => _rejoin(last),
+                    child: const Text('다시 참가'),
+                  ),
+                  IconButton(
+                    tooltip: '목록에서 지우기',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: SessionInfo.forgetLastJoined,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
     Text(
       '세션을 만들면 참가 코드가 생깁니다. 참가자는 코드를 입력하고 명단에서 자기 이름을 고르면 '
       '결과와 자기 기록을 앱에서 볼 수 있습니다.',

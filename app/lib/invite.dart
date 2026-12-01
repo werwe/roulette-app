@@ -4,7 +4,6 @@ import 'package:app_links/app_links.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'auth.dart';
 import 'session.dart';
 
 /// 초대 링크: https://werwe-hangari.web.app/j/{참가 코드}
@@ -25,6 +24,9 @@ String? codeFromInviteUri(Uri uri) {
 /// 앱으로 들어온 초대 링크를 받아 "참가할까요?"를 묻고 참가시킨다.
 class InviteHandler {
   static final navigatorKey = GlobalKey<NavigatorState>();
+
+  /// 화면이 바뀌어도 알림(SnackBar)을 띄울 수 있게 앱 전체에서 쓰는 메신저.
+  static final messengerKey = GlobalKey<ScaffoldMessengerState>();
   static StreamSubscription<Uri>? _sub;
   static String? _handling;
 
@@ -76,13 +78,7 @@ class InviteHandler {
       );
       if (ok != true) return;
       try {
-        final user = await Auth.ensureSignedIn();
-        await SessionRepo().join(
-          code,
-          uid: user.uid,
-          nickname: user.displayName,
-        );
-        await SessionInfo.set(SessionInfo(code, SessionRole.member));
+        await joinAsMember(code);
       } on SessionError catch (e) {
         if (context.mounted) await _info(context, '참가하지 못했어요', e.message);
       } on FirebaseException catch (e) {

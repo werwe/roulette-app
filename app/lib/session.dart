@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'auth.dart';
 import 'roster.dart';
 
 /// 세션에서의 역할. 호스트는 게임을 돌리고, 참가자는 결과와 자기 기록을 본다.
@@ -20,12 +21,18 @@ class SessionInfo {
   bool get isHost => role == SessionRole.host;
 
   static const _key = 'current_session';
+  static const _lastKey = 'last_joined_session';
 
   /// 앱 전체가 지켜보는 현재 세션(null이면 세션 없이 혼자 쓰는 중).
   static final current = ValueNotifier<SessionInfo?>(null);
 
+  /// 마지막으로 참가자로 들어갔던 세션 코드. 나간 뒤 "다시 참가"에 쓴다.
+  static final lastJoined = ValueNotifier<String?>(null);
+
   static Future<void> load() async {
-    final raw = (await SharedPreferences.getInstance()).getString(_key);
+    final prefs = await SharedPreferences.getInstance();
+    lastJoined.value = prefs.getString(_lastKey);
+    final raw = prefs.getString(_key);
     if (raw == null) return;
     final j = jsonDecode(raw) as Map<String, dynamic>;
     current.value = SessionInfo(
@@ -43,9 +50,25 @@ class SessionInfo {
         _key,
         jsonEncode({'code': info.code, 'role': info.role.name}),
       );
+      if (!info.isHost) {
+        await prefs.setString(_lastKey, info.code);
+        lastJoined.value = info.code;
+      }
     }
     current.value = info;
   }
+
+  static Future<void> forgetLastJoined() async {
+    await (await SharedPreferences.getInstance()).remove(_lastKey);
+    lastJoined.value = null;
+  }
+}
+
+/// 참가자로 세션에 들어간다(세션 메뉴, 초대 링크, "다시 참가"가 함께 쓴다).
+Future<void> joinAsMember(String code) async {
+  final user = await Auth.ensureSignedIn();
+  await SessionRepo().join(code, uid: user.uid, nickname: user.displayName);
+  await SessionInfo.set(SessionInfo(code, SessionRole.member));
 }
 
 /// 참가 코드: 헷갈리는 글자(0/O, 1/I/L)를 뺀 대문자·숫자 6자리. 세션 문서 id로 쓴다.

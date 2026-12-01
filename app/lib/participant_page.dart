@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_update.dart';
 import 'auth.dart';
+import 'invite.dart';
 import 'push.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -206,6 +207,31 @@ class _ParticipantPageState extends State<ParticipantPage> {
       }
     }
     await SessionInfo.set(null);
+    // 화면은 명단 화면으로 바뀌므로 앱 전체 메신저로 "다시 참가"를 띄운다.
+    InviteHandler.messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('세션 $code에서 나왔어요'),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: '다시 참가',
+            onPressed: () => _rejoinFromSnack(code),
+          ),
+        ),
+      );
+  }
+
+  static Future<void> _rejoinFromSnack(String code) async {
+    try {
+      await joinAsMember(code);
+    } catch (e) {
+      InviteHandler.messengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: Text(e is SessionError ? e.message : '다시 참가하지 못했어요: $e'),
+        ),
+      );
+    }
   }
 
   Future<void> _confirmLeave() async {
