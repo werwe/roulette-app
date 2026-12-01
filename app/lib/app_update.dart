@@ -193,6 +193,23 @@ class _AppInfoSheetState extends State<AppInfoSheet> {
   }
 
   Widget _updateSection(ThemeData theme) {
+    // 업데이트 파일(version.json 의 url)은 Android APK 다. iOS 는 TestFlight/App Store 로 받는다.
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.info_outline),
+            SizedBox(width: 10),
+            Expanded(child: Text('iPhone 은 TestFlight 또는 App Store 에서 업데이트해요')),
+          ],
+        ),
+      );
+    }
     switch (_state) {
       case _CheckState.idle:
       case _CheckState.failed:

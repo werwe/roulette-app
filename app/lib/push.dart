@@ -23,6 +23,20 @@ class Push {
       }
       // firebase_messaging 17 은 register()/onRegistered(FID 직접 전송)를 권장하지만,
       // 서버(Admin SDK sendEach)는 지금 등록 토큰 방식으로 보낸다. 서버를 바꿀 때 함께 옮긴다.
+      // iOS 는 APNs 토큰이 준비된 뒤에야 FCM 토큰을 받을 수 있다(시뮬레이터에서는 오지 않음).
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        String? apns;
+        for (var i = 0; i < 10 && apns == null; i++) {
+          apns = await messaging.getAPNSToken();
+          if (apns == null) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        if (apns == null) {
+          debugPrint('[push] APNs 토큰 없음(시뮬레이터이거나 APNs 설정 전)');
+          return false;
+        }
+      }
       // ignore: deprecated_member_use
       final token = await messaging.getToken();
       if (token == null) return false;

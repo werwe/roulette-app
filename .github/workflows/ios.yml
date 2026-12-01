@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   ios-simulator:
-    runs-on: macos-15
+    # Firebase iOS SDK 13 은 Swift 도구 6.2(Xcode 26 이상)가 필요하다
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +33,12 @@ jobs:
           channel: stable
           flutter-version: 3.50.1
           cache: true
+
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] && sudo xcode-select -s "$XCODE/Contents/Developer" || true
 
       - name: Tool versions
         run: |
