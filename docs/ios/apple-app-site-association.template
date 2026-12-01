@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.werwe.hangari"],
+        "components": [
+          { "/": "/j/*", "comment": "세션 초대 링크 https://werwe-hangari.web.app/j/{참가 코드}" }
+        ]
+      }
+    ]
+  }
+}

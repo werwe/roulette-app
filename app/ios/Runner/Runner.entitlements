@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 결과 푸시(FCM → APNs). 배포 빌드에서는 Xcode 가 production 으로 바꾼다 -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- 초대 링크(Universal Links): https://werwe-hangari.web.app/j/{코드} -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:werwe-hangari.web.app</string>
+	</array>
+</dict>
+</plist>

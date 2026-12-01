@@ -1,0 +1,83 @@
+# iOS 빌드 확인 (Xcode 가 없는 개발 Mac 대신 GitHub 의 macOS 러너에서)
+# - 게임(game/)을 빌드해 앱 에셋으로 넣고
+# - iOS 시뮬레이터용으로 빌드(서명 없음)한 뒤
+# - 헤드리스 시뮬레이터에 설치·실행해서 스크린샷과 로그를 결과물(artifact)로 남긴다
+name: iOS simulator build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/**'
+      - 'game/**'
+      - '.github/workflows/ios.yml'
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-simulator:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Tool versions
+        run: |
+          xcodebuild -version
+          flutter --version
+          node --version
+
+      - name: Build game into app assets
+        working-directory: app
+        run: tool/sync_game.sh
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build iOS (simulator, no codesign)
+        working-directory: app
+        run: flutter build ios --simulator --debug --no-codesign
+
+      - name: Run on headless simulator
+        working-directory: app
+        run: |
+          set -x
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch --console-pty "$UDID" com.werwe.hangari > sim-console.txt 2>&1 &
+          sleep 40
+          xcrun simctl io "$UDID" screenshot ios-sim.png
+          xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+            --predicate 'process == "Runner"' > sim-log.txt || true
+          # 앱이 살아 있는지 확인(죽었으면 실패)
+          xcrun simctl spawn "$UDID" launchctl list | grep -i com.werwe.hangari
+
+      - name: Upload screenshot and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: |
+            app/ios-sim.png
+            app/sim-console.txt
+            app/sim-log.txt
+          if-no-files-found: warn

@@ -48,13 +48,14 @@ class Auth {
   static Future<GoogleLinkResult> linkGoogle() async {
     final u = await ensureSignedIn();
     try {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        // Android: 기본 구글 로그인(Credential Manager). 브라우저를 거치지 않는다.
-        final credential = await _androidGoogleCredential();
+      if (_nativeGoogle) {
+        // Android(Credential Manager)·iOS(GoogleSignIn SDK): 기본 구글 로그인. 브라우저를 거치지 않는다.
+        // iOS 는 Info.plist 의 GIDClientID 와 REVERSED_CLIENT_ID URL 스킴을 쓴다.
+        final credential = await _nativeGoogleCredential();
         if (credential == null) return GoogleLinkResult.canceled;
         await u.linkWithCredential(credential);
       } else {
-        // iOS 등: 웹 로그인 방식(Xcode 설정 후 기본 방식으로 바꿀 예정).
+        // 그 밖의 플랫폼: 웹 로그인 방식.
         await u.linkWithProvider(GoogleAuthProvider());
       }
       return GoogleLinkResult.linked;
@@ -75,7 +76,7 @@ class Auth {
   /// 다시 "구글 계정 연결"을 누르면 그 구글 계정의 원래 사용자로 돌아간다.
   /// (세션 중에는 uid가 바뀌면 권한을 잃으므로 화면에서 막는다.)
   static Future<void> signOut() async {
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (_nativeGoogle) {
       try {
         if (!_googleReady) {
           await GoogleSignIn.instance.initialize();
@@ -94,10 +95,15 @@ class Auth {
   static bool _googleReady = false;
 
   /// 기기의 구글 계정을 고르게 하고 Firebase용 자격 증명을 만든다. 취소하면 null.
-  static Future<AuthCredential?> _androidGoogleCredential() async {
+  static bool get _nativeGoogle =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  static Future<AuthCredential?> _nativeGoogleCredential() async {
     final google = GoogleSignIn.instance;
     if (!_googleReady) {
-      // serverClientId 는 google-services.json 의 웹 클라이언트 ID(default_web_client_id)를 자동으로 쓴다.
+      // Android: serverClientId 는 google-services.json 의 웹 클라이언트 ID(default_web_client_id)를 자동으로 쓴다.
+      // iOS: clientId 는 Info.plist 의 GIDClientID(GoogleService-Info.plist 의 CLIENT_ID)를 쓴다.
       await google.initialize();
       _googleReady = true;
     }
