@@ -1,11 +1,11 @@
 {
   "versionName": "1.0.0",
-  "build": 3,
-  "tag": "v0.2",
+  "build": 4,
+  "tag": "v0.3",
   "publishedAt": "2026-12-01",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "앱 정보 화면과 업데이트 확인 추가",
-    "이제 앱 안에서 새 버전을 확인하고 받을 수 있어요"
+    "명단 패널 새 디자인",
+    "구슬 색 아바타, 정리된 헤더와 메뉴, 이름 추가 줄, 큰 시작 버튼"
   ]
 }
