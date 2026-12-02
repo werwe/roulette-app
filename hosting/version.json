@@ -1,10 +1,10 @@
 {
   "versionName": "1.0.0",
-  "build": 6,
-  "tag": "v0.5",
-  "publishedAt": "2026-12-01",
+  "build": 7,
+  "tag": "v0.6",
+  "publishedAt": "2026-12-02",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "당첨 기준이 '마지막'이 아니라 '첫 번째'로 시작되던 문제를 고쳤어요"
+    "기록 초기화: ⋮ → '기록 초기화'로 참가·당첨·연속·면제권을 0으로"
   ]
 }
