@@ -127,6 +127,18 @@ class RoundOutcome {
 /// - 당첨되지 않은 참가자: 연속 0
 /// - 면제권으로 빠진 사람: 당첨되지 않은 참가자와 같다(참가 +1, 연속 0)
 /// - 불참자(스위치 끔): 변화 없음
+/// 기록 초기화: 참가·당첨·연속·면제권·면제 신청을 0으로. 이름·구슬 수·참가 스위치·계정 연결은 그대로.
+void resetStats(Iterable<RosterItem> items) {
+  for (final e in items) {
+    e
+      ..played = 0
+      ..wins = 0
+      ..streak = 0
+      ..exemptions = 0
+      ..exempt = false;
+  }
+}
+
 RoundOutcome applyRoundResult(
   List<RosterItem> items,
   Set<String> participantIds,

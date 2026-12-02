@@ -449,6 +449,48 @@ class _RoulettePageState extends State<RoulettePage> {
     });
   }
 
+  /// 기록 초기화(테스트 판과 실제 내기를 나누고 싶을 때). 되돌릴 수 없으므로 한 번 더 묻는다.
+  Future<void> _confirmResetStats() async {
+    final plays = _items.fold<int>(0, (s, e) => s + e.played);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.restart_alt),
+        title: const Text('기록을 초기화할까요?'),
+        content: Text(
+          '명단 ${_items.length}명의 참가·당첨·연속·면제권을 모두 0으로 되돌려요'
+          '${plays > 0 ? ' (지금까지 $plays번 참가 기록)' : ''}.\n'
+          '이름과 구슬 수, 참가 스위치는 그대로예요.\n'
+          '${_hostCode != null ? '세션 참가자 화면의 최근 당첨도 비워져요.\n' : ''}'
+          '되돌릴 수 없어요.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('초기화'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _commit(() => resetStats(_items));
+    final code = _hostCode;
+    if (code != null) {
+      _repo
+          .clearLastResult(code)
+          .catchError((Object e) => _toast('세션의 최근 결과를 비우지 못했어요: $e'));
+    }
+    _toast('기록을 초기화했어요');
+  }
+
   void _deleteItem(RosterItem item) {
     final index = _items.indexOf(item);
     _commit(() => _items.remove(item));
@@ -659,9 +701,20 @@ class _RoulettePageState extends State<RoulettePage> {
                     onSelected: (v) {
                       if (v == 'info') AppInfoSheet.show(context);
                       if (v == 'reload') _web.reload();
+                      if (v == 'reset') _confirmResetStats();
                     },
-                    itemBuilder: (_) => const [
+                    itemBuilder: (_) => [
                       PopupMenuItem(
+                        value: 'reset',
+                        enabled: !busy && _items.isNotEmpty,
+                        child: const ListTile(
+                          leading: Icon(Icons.restart_alt),
+                          title: Text('기록 초기화'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
                         value: 'info',
                         child: ListTile(
                           leading: Icon(Icons.info_outline),
@@ -669,7 +722,7 @@ class _RoulettePageState extends State<RoulettePage> {
                           contentPadding: EdgeInsets.zero,
                         ),
                       ),
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: 'reload',
                         child: ListTile(
                           leading: Icon(Icons.refresh),

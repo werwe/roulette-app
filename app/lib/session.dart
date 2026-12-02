@@ -257,6 +257,10 @@ class SessionRepo {
 
   Future<void> close(String code) => session(code).update({'closed': true});
 
+  /// 기록을 초기화할 때 참가자 화면의 '최근 당첨'도 비운다.
+  Future<void> clearLastResult(String code) =>
+      session(code).update({'lastResult': null});
+
   // ---- 참가자 ----
 
   /// 코드로 세션에 들어간다. 세션이 없거나 끝났으면 예외.

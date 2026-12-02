@@ -83,6 +83,27 @@ void main() {
     expect((a.streak, a.played), (2, 0));
   });
 
+  test('기록 초기화: 통계만 0으로, 이름·구슬 수·스위치·계정 연결은 그대로', () {
+    final a = RosterItem(
+      id: 'a',
+      name: 'A',
+      count: 20,
+      enabled: false,
+      played: 5,
+      wins: 3,
+      streak: 2,
+      exemptions: 1,
+      exempt: true,
+      memberUid: 'u1',
+    );
+    resetStats([a]);
+    expect(
+      (a.played, a.wins, a.streak, a.exemptions, a.exempt),
+      (0, 0, 0, 0, false),
+    );
+    expect((a.name, a.count, a.enabled, a.memberUid), ('A', 20, false, 'u1'));
+  });
+
   test('명단에 없는 당첨자는 통계에 반영하지 않는다', () {
     final a = item('A');
     final o = play([a], 'Z');
