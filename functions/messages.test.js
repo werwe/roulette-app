@@ -28,4 +28,6 @@ test('정보가 비어도 문구가 나온다', () => {
 test('만료 토큰 오류만 지운다', () => {
   assert.equal(isDeadTokenError('messaging/registration-token-not-registered'), true);
   assert.equal(isDeadTokenError('messaging/internal-error'), false);
+  // 메시지 형식 오류일 수도 있으므로 토큰을 지우지 않는다
+  assert.equal(isDeadTokenError('messaging/invalid-argument'), false);
 });

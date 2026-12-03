@@ -58,6 +58,14 @@ export const notifyRoundResult = onDocumentCreated('sessions/{code}/rounds/{roun
         // 같은 세션 알림은 최신 결과 하나로 바꿔 쌓이지 않게 한다
         notification: { tag: `round-${code}` },
       },
+      // 웹(참가자 PWA, iPhone 홈 화면 앱 포함): 아이콘·같은 세션 알림 교체, 누르면 세션 페이지를 연다
+      webpush: {
+        notification: {
+          icon: 'https://werwe-hangari.web.app/icon-192.png',
+          tag: `round-${code}`,
+        },
+        fcmOptions: { link: `https://werwe-hangari.web.app/j/${code}` },
+      },
     };
   });
 

@@ -20,10 +20,11 @@ export function buildResultNotification(round, myName) {
 }
 
 /** 더 이상 쓸 수 없는 토큰이라 지워야 하는 오류인지. */
+// 'messaging/invalid-argument' 는 넣지 않는다: 토큰이 아니라 메시지 형식이 잘못됐을 때도 나와서,
+// 페이로드 실수 하나로 모든 사용자의 토큰을 지울 수 있다.
 export function isDeadTokenError(code) {
   return (
     code === 'messaging/registration-token-not-registered' ||
-    code === 'messaging/invalid-registration-token' ||
-    code === 'messaging/invalid-argument'
+    code === 'messaging/invalid-registration-token'
   );
 }
