@@ -1,10 +1,10 @@
 {
   "versionName": "1.0.0",
-  "build": 7,
-  "tag": "v0.6",
-  "publishedAt": "2026-12-02",
+  "build": 8,
+  "tag": "v0.7",
+  "publishedAt": "2026-12-07",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "기록 초기화: ⋮ → '기록 초기화'로 참가·당첨·연속·면제권을 0으로"
+    "고정 세션: 세션 메뉴에서 고정하면 나가도 세션이 유지되고, 언제든 호스트로 돌아갈 수 있어요"
   ]
 }
