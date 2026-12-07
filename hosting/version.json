@@ -1,10 +1,11 @@
 {
   "versionName": "1.0.0",
-  "build": 8,
-  "tag": "v0.7",
+  "build": 9,
+  "tag": "v0.8",
   "publishedAt": "2026-12-07",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "고정 세션: 세션 메뉴에서 고정하면 나가도 세션이 유지되고, 언제든 호스트로 돌아갈 수 있어요"
+    "구글 프로필 사진: 구글 로그인한 사람은 명단 아바타에 사진이 보여요",
+    "고정 세션: 나가도 세션이 유지되고 언제든 호스트로 돌아갈 수 있어요"
   ]
 }
