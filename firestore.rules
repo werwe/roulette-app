@@ -27,6 +27,13 @@ service cloud.firestore {
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
+    // 명단 아바타용 구글 프로필 사진 주소(없으면 null)
+    function validPhoto() {
+      return request.resource.data.get('photoUrl', null) == null
+        || (request.resource.data.photoUrl is string
+            && request.resource.data.photoUrl.size() < 1024
+            && request.resource.data.photoUrl.matches('^https://.*'));
+    }
 
     // 사용자별 개인 정보(푸시 토큰). 본인만 읽고 쓴다. 푸시는 Cloud Function(관리자 권한)이 읽어서 보낸다.
     match /users/{uid} {
@@ -62,7 +69,8 @@ service cloud.firestore {
           // 참가자: 아직 아무도 고르지 않은 이름을 내 이름으로 고르기 (내 members 문서도 같이 바꿔야 함)
           || (isMember(code)
               && resource.data.get('memberUid', null) == null
-              && changedOnly(['memberUid'])
+              && changedOnly(['memberUid', 'photoUrl'])
+              && validPhoto()
               && request.resource.data.memberUid == request.auth.uid
               && getAfter(/databases/$(database)/documents/sessions/$(code)/members/$(request.auth.uid)).data.rosterItemId == itemId)
           // 참가자: 내 줄의 참가 스위치와 면제권 사용 (면제권이 있을 때만 켤 수 있음)
@@ -72,10 +80,15 @@ service cloud.firestore {
               && request.resource.data.enabled is bool
               && request.resource.data.exempt is bool
               && (request.resource.data.exempt == false || resource.data.exemptions > 0))
+          // 참가자: 내 줄의 사진을 내 구글 사진으로 바꾸기
+          || (isMember(code)
+              && resource.data.get('memberUid', null) == request.auth.uid
+              && changedOnly(['photoUrl'])
+              && validPhoto())
           // 참가자: 나가면서 내 이름 연결 풀기
           || (signedIn()
               && resource.data.get('memberUid', null) == request.auth.uid
-              && changedOnly(['memberUid'])
+              && changedOnly(['memberUid', 'photoUrl'])
               && request.resource.data.memberUid == null);
       }
 

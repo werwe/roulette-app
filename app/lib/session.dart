@@ -316,16 +316,25 @@ class SessionRepo {
   }
 
   /// 명단에서 내 이름을 고른다.
+  /// [photoUrl]: 구글 로그인한 참가자의 프로필 사진(명단 아바타에 보인다).
   Future<void> claim(
     String code, {
     required String uid,
     required String itemId,
+    String? photoUrl,
   }) {
     final batch = _db.batch()
       ..update(members(code).doc(uid), {'rosterItemId': itemId})
-      ..update(roster(code).doc(itemId), {'memberUid': uid});
+      ..update(roster(code).doc(itemId), {
+        'memberUid': uid,
+        'photoUrl': photoUrl,
+      });
     return batch.commit();
   }
+
+  /// 내 이름의 사진을 지금 계정 사진으로 맞춘다(구글 연결·사진 변경 후).
+  Future<void> setMyPhoto(String code, String itemId, String? photoUrl) =>
+      roster(code).doc(itemId).update({'photoUrl': photoUrl});
 
   Future<void> setMyEnabled(String code, String itemId, bool enabled) =>
       roster(code).doc(itemId).update({'enabled': enabled});
@@ -337,7 +346,10 @@ class SessionRepo {
   Future<void> leave(String code, {required String uid, String? itemId}) async {
     final batch = _db.batch();
     if (itemId != null) {
-      batch.update(roster(code).doc(itemId), {'memberUid': null});
+      batch.update(roster(code).doc(itemId), {
+        'memberUid': null,
+        'photoUrl': null,
+      });
     }
     batch.delete(members(code).doc(uid));
     await batch.commit();

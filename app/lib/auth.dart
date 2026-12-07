@@ -34,6 +34,14 @@ class Auth {
         '';
   }
 
+  /// 연결된 구글 계정의 프로필 사진 주소(구글 연결 전이면 null).
+  static String? get photoUrl {
+    final u = user;
+    if (u == null || !isGoogleLinked) return null;
+    final google = u.providerData.where((p) => p.providerId == 'google.com');
+    return u.photoURL ?? (google.isEmpty ? null : google.first.photoURL);
+  }
+
   static String get label {
     final u = user;
     if (u == null) return '로그인 안 됨';

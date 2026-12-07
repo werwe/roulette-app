@@ -116,6 +116,24 @@ class _ParticipantPageState extends State<ParticipantPage> {
     setState(() {
       _roster = [for (final d in snap.docs) rosterItemFromDoc(d.data())];
     });
+    _syncMyPhoto();
+  }
+
+  bool _photoSyncing = false;
+
+  /// 내 이름의 사진을 지금 구글 계정 사진으로 맞춘다(고른 뒤에 구글을 연결한 경우 등).
+  void _syncMyPhoto() {
+    final me = _me;
+    final photo = Auth.photoUrl;
+    if (me == null || photo == null || me.photoUrl == photo || _photoSyncing) {
+      return;
+    }
+    if (me.memberUid != _uid || _closed) return;
+    _photoSyncing = true;
+    _repo
+        .setMyPhoto(code, me.id, photo)
+        .catchError((_) {})
+        .whenComplete(() => _photoSyncing = false);
   }
 
   RosterItem? get _me {
@@ -388,8 +406,14 @@ class _ParticipantPageState extends State<ParticipantPage> {
               title: Text(e.name),
               subtitle: Text('당첨 ${e.wins}/${e.played}'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () =>
-                  _act(() => _repo.claim(code, uid: _uid!, itemId: e.id)),
+              onTap: () => _act(
+                () => _repo.claim(
+                  code,
+                  uid: _uid!,
+                  itemId: e.id,
+                  photoUrl: Auth.photoUrl,
+                ),
+              ),
             ),
           ),
       ],
@@ -407,6 +431,8 @@ class _ParticipantPageState extends State<ParticipantPage> {
           children: [
             Row(
               children: [
+                MarbleAvatar(name: me.name, photoUrl: me.avatarUrl, size: 44),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     me.name,
@@ -489,12 +515,9 @@ class _ParticipantPageState extends State<ParticipantPage> {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        e.exempt
-            ? Icons.shield
-            : (e.enabled ? Icons.circle : Icons.circle_outlined),
-        size: 16,
-        color: dim,
+      leading: Opacity(
+        opacity: e.participating ? 1 : 0.4,
+        child: MarbleAvatar(name: e.name, photoUrl: e.avatarUrl, size: 30),
       ),
       title: Text(
         e.id == _myItemId ? '${e.name} (나)' : e.name,
@@ -505,6 +528,7 @@ class _ParticipantPageState extends State<ParticipantPage> {
       ),
       trailing: Text(
         [
+          if (e.exempt) '면제 중',
           if (e.streak > 0) '🔥${e.streak}',
           '${e.wins}/${e.played}',
           if (e.exemptions > 0) '🎟️${e.exemptions}',

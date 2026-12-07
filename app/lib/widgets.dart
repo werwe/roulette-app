@@ -77,7 +77,7 @@ class RosterTile extends StatelessWidget {
             AnimatedOpacity(
               opacity: on ? 1 : 0.35,
               duration: const Duration(milliseconds: 150),
-              child: _MarbleAvatar(name: item.name),
+              child: MarbleAvatar(name: item.name, photoUrl: item.avatarUrl),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -138,19 +138,52 @@ class RosterTile extends StatelessWidget {
   }
 }
 
-/// 이름 첫 글자가 들어간 구슬 모양 원.
-class _MarbleAvatar extends StatelessWidget {
-  const _MarbleAvatar({required this.name});
+/// 이름 첫 글자가 들어간 구슬 모양 원. 사진이 있으면 구슬 색 테두리 안에 사진을 넣는다.
+class MarbleAvatar extends StatelessWidget {
+  const MarbleAvatar({
+    super.key,
+    required this.name,
+    this.photoUrl,
+    this.size = 38,
+  });
 
   final String name;
+  final String? photoUrl;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final c = marbleColor(name);
+    final marble = _marble(c);
+    final url = photoUrl;
+    if (url == null || url.isEmpty) return marble;
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c,
+        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 8)],
+      ),
+      child: ClipOval(
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          // 불러오는 중이거나 실패하면 구슬을 그대로 보여준다.
+          loadingBuilder: (_, child, progress) =>
+              progress == null ? child : _marble(c, inner: true),
+          errorBuilder: (_, _, _) => _marble(c, inner: true),
+        ),
+      ),
+    );
+  }
+
+  Widget _marble(Color c, {bool inner = false}) {
     final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
     return Container(
-      width: 38,
-      height: 38,
+      width: inner ? null : size,
+      height: inner ? null : size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -164,21 +197,22 @@ class _MarbleAvatar extends StatelessWidget {
           ],
           stops: const [0, 0.55, 1],
         ),
-        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 8)],
+        boxShadow: inner
+            ? null
+            : [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 8)],
       ),
       child: Text(
         initial.toUpperCase(),
-        style: const TextStyle(
-          color: Color(0xFF0B1424),
+        style: TextStyle(
+          color: const Color(0xFF0B1424),
           fontWeight: FontWeight.w800,
-          fontSize: 15,
+          fontSize: size * 0.4,
         ),
       ),
     );
   }
 }
 
-/// 구슬 수: − 값 + 를 한 덩어리 알약 모양으로.
 class _CountStepper extends StatelessWidget {
   const _CountStepper({
     required this.value,

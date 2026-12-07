@@ -18,6 +18,7 @@ class RosterItem {
     this.exemptions = 0,
     this.exempt = false,
     this.memberUid,
+    this.photoUrl,
   });
 
   final String id;
@@ -43,6 +44,12 @@ class RosterItem {
   /// 세션에서 이 이름을 고른 참가자의 uid(없으면 null). 참가자가 직접 정한다.
   String? memberUid;
 
+  /// 이 이름을 고른 사람의 구글 프로필 사진(구글 로그인한 경우만). memberUid 가 있을 때만 보여준다.
+  String? photoUrl;
+
+  /// 명단에 보여줄 사진: 누군가와 연결된 이름일 때만.
+  String? get avatarUrl => memberUid == null ? null : photoUrl;
+
   /// 이번 판 추첨에 들어가는지.
   bool get participating => enabled && !exempt && name.isNotEmpty && count > 0;
 
@@ -57,6 +64,7 @@ class RosterItem {
     'exemptions': exemptions,
     'exempt': exempt,
     'memberUid': memberUid,
+    'photoUrl': photoUrl,
   };
 
   factory RosterItem.fromJson(Map<String, dynamic> json) => RosterItem(
@@ -70,6 +78,7 @@ class RosterItem {
     exemptions: json['exemptions'] as int? ?? 0,
     exempt: json['exempt'] as bool? ?? false,
     memberUid: json['memberUid'] as String?,
+    photoUrl: json['photoUrl'] as String?,
   );
 }
 

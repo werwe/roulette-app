@@ -411,7 +411,15 @@ class _RoulettePageState extends State<RoulettePage> {
   Future<void> _ensureSelfInRoster() async {
     final user = Auth.user;
     if (user == null || !Auth.isGoogleLinked || !mounted) return;
-    if (_items.any((e) => e.memberUid == user.uid)) return;
+    final mine = _items.where((e) => e.memberUid == user.uid).firstOrNull;
+    if (mine != null) {
+      // 이미 등록된 내 이름: 구글 사진이 바뀌었으면 맞춘다.
+      final photo = Auth.photoUrl;
+      if (photo != null && mine.photoUrl != photo) {
+        _commit(() => mine.photoUrl = photo);
+      }
+      return;
+    }
     final result = await showDialog<(String, int)>(
       context: context,
       barrierDismissible: false,
@@ -436,6 +444,7 @@ class _RoulettePageState extends State<RoulettePage> {
       final existing = _items.where((e) => e.name == name).firstOrNull;
       if (existing != null) {
         existing.memberUid = user.uid;
+        existing.photoUrl = Auth.photoUrl;
       } else {
         _items.add(
           RosterItem(
@@ -443,6 +452,7 @@ class _RoulettePageState extends State<RoulettePage> {
             name: name,
             count: count,
             memberUid: user.uid,
+            photoUrl: Auth.photoUrl,
           ),
         );
       }

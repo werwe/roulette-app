@@ -66,6 +66,8 @@
     .spacer { flex: 1; }
     .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
       font-weight: 800; color: #0b1424; }
+    .avatar.photo { padding: 2px; overflow: hidden; }
+    .avatar.photo img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
     .name { font-weight: 700; }
     .meta { font-size: .85rem; color: var(--muted); }
     .tag { font-size: .7rem; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: #1a4b56; color: var(--accent); margin-left: 6px; }
@@ -155,7 +157,13 @@
     for (const ch of name) { h = (h * 31 + ch.charCodeAt(0)) & 0x7fffffff; }
     return `hsl(${h % 360} 85% 68%)`;
   }
-  const avatar = (name) => `<div class="avatar" style="background:radial-gradient(circle at 32% 28%, #fff9, ${marbleColor(name)} 55%, #0004)">${esc([...name][0] || '?').toUpperCase()}</div>`;
+  const avatar = (name, photo) => {
+    const marble = `<div class="avatar" style="background:radial-gradient(circle at 32% 28%, #fff9, ${marbleColor(name)} 55%, #0004)">${esc([...name][0] || '?').toUpperCase()}</div>`;
+    // 구글 로그인한 사람은 구슬 색 테두리 안에 프로필 사진(불러오지 못하면 구슬)
+    if (!photo || !/^https:\/\//.test(photo)) return marble;
+    return `<div class="avatar photo" style="background:${marbleColor(name)}"><img src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.outerHTML=this.parentNode.dataset.fallback"></div>`.replace('<div class="avatar photo"', `<div class="avatar photo" data-fallback="${esc(marble)}"`);
+  };
+  const avatarOf = (e) => avatar(e.name, e.memberUid ? e.photoUrl : null);
   const saveCode = (c) => { try { localStorage.setItem(STORE_KEY, c); } catch {} };
   const loadCode = () => { try { return localStorage.getItem(STORE_KEY); } catch { return null; } };
   const clearCode = () => { try { localStorage.removeItem(STORE_KEY); } catch {} };
@@ -305,7 +313,7 @@
         ? `<button class="btn small" id="unexempt" ${closed ? 'disabled' : ''}>🎟️ 면제 취소</button>`
         : (me.exemptions > 0 && me.enabled ? `<button class="btn small gold" id="exempt" ${closed ? 'disabled' : ''}>🎟️ 면제권 사용 (다음 판 제외)</button>` : '');
       meCard = `<div class="card me">
-        <div class="row">${avatar(me.name)}<div><div class="name" style="font-size:1.25rem">${esc(me.name)}</div>
+        <div class="row">${avatarOf(me)}<div><div class="name" style="font-size:1.25rem">${esc(me.name)}</div>
         <div class="meta">${me.exempt ? '면제 중' : (me.enabled ? '참가' : '불참')}</div></div><span class="spacer"></span>
         <label class="switch"><input type="checkbox" id="toggle" ${on ? 'checked' : ''} ${closed || me.exempt ? 'disabled' : ''}><span></span></label></div>
         <div class="stats"><span>🔥 연속 ${me.streak || 0}</span><span>당첨 ${me.wins || 0}/${me.played || 0}</span><span>🎟️ 면제권 ${me.exemptions || 0}</span></div>
@@ -314,7 +322,7 @@
     const resultCard = `<div class="card" id="result" style="cursor:${r ? 'pointer' : 'default'}"><div class="row"><span style="font-size:28px">🎯</span><div>
       <div class="name">${r ? `최근 당첨: ${esc(r.winnerName)}` : '아직 결과가 없어요'}</div>
       <div class="meta">${r ? [`🔥 ${r.streak || 0}연속`, r.exemptionIssued ? '🎟️ 면제권 발급' : ''].filter(Boolean).join(' · ') : '호스트가 게임을 돌리면 여기에 결과가 떠요'}</div></div></div></div>`;
-    const list = st.roster.map((e) => `<div class="list-item ${e.enabled && !e.exempt ? '' : 'off'}">${avatar(e.name)}<div><span class="name">${esc(e.name)}</span>${e.id === me?.id ? '<span class="tag">나</span>' : ''}
+    const list = st.roster.map((e) => `<div class="list-item ${e.enabled && !e.exempt ? '' : 'off'}">${avatarOf(e)}<div><span class="name">${esc(e.name)}</span>${e.id === me?.id ? '<span class="tag">나</span>' : ''}
       <div class="meta">${[e.streak > 0 ? `🔥${e.streak}` : '', `${e.wins || 0}/${e.played || 0}`, e.exemptions > 0 ? `🎟️${e.exemptions}` : ''].filter(Boolean).join('  ')}</div></div></div>`).join('');
     $app.innerHTML = `${topBar()}
       ${closed ? '<div class="card" style="border-color:#7a2a3a"><p class="error" style="margin:0">호스트가 세션을 끝냈어요.</p></div>' : ''}
@@ -405,7 +413,7 @@
     try {
       const b = db.batch();
       b.update(db.doc(`sessions/${st.code}/members/${st.uid}`), { rosterItemId: itemId });
-      b.update(db.doc(`sessions/${st.code}/roster/${itemId}`), { memberUid: st.uid });
+      b.update(db.doc(`sessions/${st.code}/roster/${itemId}`), { memberUid: st.uid, photoUrl: null });
       await b.commit();
     } catch (e) {
       st.error = e.code === 'permission-denied' ? '이미 다른 사람이 고른 이름이에요' : e.message;
@@ -423,7 +431,7 @@
     const id = st.member?.rosterItemId;
     try {
       const b = db.batch();
-      if (id) b.update(db.doc(`sessions/${st.code}/roster/${id}`), { memberUid: null });
+      if (id) b.update(db.doc(`sessions/${st.code}/roster/${id}`), { memberUid: null, photoUrl: null });
       b.delete(db.doc(`sessions/${st.code}/members/${st.uid}`));
       await b.commit();
     } catch {}
