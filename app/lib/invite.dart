@@ -52,7 +52,7 @@ class InviteHandler {
           context,
           '이미 세션에 들어가 있어요',
           current.isHost
-              ? '지금 호스트로 세션 ${current.code}을(를) 열고 있습니다.\n세션을 끝낸 뒤 초대 링크를 다시 열어 주세요.'
+              ? '지금 호스트로 세션 ${current.code}을(를) 열고 있습니다.\n세션 메뉴에서 나가거나 끝낸 뒤 초대 링크를 다시 열어 주세요.'
               : '지금 세션 ${current.code}에 참가 중입니다.\n나간 뒤 초대 링크를 다시 열어 주세요.',
         );
         return;
@@ -78,7 +78,7 @@ class InviteHandler {
       );
       if (ok != true) return;
       try {
-        await joinAsMember(code);
+        await enterSession(code);
       } on SessionError catch (e) {
         if (context.mounted) await _info(context, '참가하지 못했어요', e.message);
       } on FirebaseException catch (e) {

@@ -224,7 +224,7 @@ class _ParticipantPageState extends State<ParticipantPage> {
 
   static Future<void> _rejoinFromSnack(String code) async {
     try {
-      await joinAsMember(code);
+      await enterSession(code);
     } catch (e) {
       InviteHandler.messengerKey.currentState?.showSnackBar(
         SnackBar(

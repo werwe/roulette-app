@@ -64,11 +64,18 @@ class SessionInfo {
   }
 }
 
-/// 참가자로 세션에 들어간다(세션 메뉴, 초대 링크, "다시 참가"가 함께 쓴다).
-Future<void> joinAsMember(String code) async {
+/// 코드로 세션에 들어간다(세션 메뉴, 초대 링크, "다시 참가"가 함께 쓴다).
+/// 내가 만든 세션이면 호스트로 돌아가고, 아니면 참가자로 들어간다.
+Future<SessionRole> enterSession(String code) async {
   final user = await Auth.ensureSignedIn();
-  await SessionRepo().join(code, uid: user.uid, nickname: user.displayName);
+  final repo = SessionRepo();
+  if (await repo.isHostOf(code, user.uid)) {
+    await SessionInfo.set(SessionInfo(code, SessionRole.host));
+    return SessionRole.host;
+  }
+  await repo.join(code, uid: user.uid, nickname: user.displayName);
   await SessionInfo.set(SessionInfo(code, SessionRole.member));
+  return SessionRole.member;
 }
 
 /// 참가 코드: 헷갈리는 글자(0/O, 1/I/L)를 뺀 대문자·숫자 6자리. 세션 문서 id로 쓴다.
@@ -256,6 +263,33 @@ class SessionRepo {
   }
 
   Future<void> close(String code) => session(code).update({'closed': true});
+
+  /// 내가 호스트인 열린 세션인지(끝난 세션은 false).
+  Future<bool> isHostOf(String code, String uid) async {
+    final data = (await session(code).get()).data();
+    return data != null && data['closed'] != true && data['hostUid'] == uid;
+  }
+
+  // ---- 고정 세션 ----
+  // 계정마다 하나. users/{uid}.pinnedSession 에 두어 앱을 다시 깔거나
+  // 다른 폰에서도 같은 구글 계정이면 그대로 남는다. 호스트는 고정 세션에서 나가도 세션이 닫히지 않는다.
+
+  DocumentReference<Map<String, dynamic>> _user(String uid) =>
+      _db.collection('users').doc(uid);
+
+  Stream<String?> watchPinned(String uid) =>
+      _user(uid).snapshots().map((s) => s.data()?['pinnedSession'] as String?);
+
+  /// 돌아갈 수 있는 고정 세션 코드(끝났거나 내 세션이 아니면 null).
+  Future<String?> pinnedSession(String uid) async {
+    final code = (await _user(uid).get()).data()?['pinnedSession'] as String?;
+    if (code == null || !await isHostOf(code, uid)) return null;
+    return code;
+  }
+
+  Future<void> setPinned(String uid, String? code) => _user(uid).set({
+    'pinnedSession': code ?? FieldValue.delete(),
+  }, SetOptions(merge: true));
 
   /// 기록을 초기화할 때 참가자 화면의 '최근 당첨'도 비운다.
   Future<void> clearLastResult(String code) =>

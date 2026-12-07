@@ -11,7 +11,8 @@ import 'session.dart';
 
 /// 세션 메뉴(바텀 시트).
 /// - 세션 없음: 지금 명단으로 세션 만들기 / 코드로 참가하기
-/// - 호스트: 참가 코드와 공유, 참가자 수, 세션 끝내기
+/// - 호스트: 참가 코드와 공유, 참가자 수, 고정 세션, 나가기(고정 세션) 또는 세션 끝내기
+/// - 고정 세션이 있으면 언제든 호스트로 돌아가기
 /// - 공통: 계정(익명/구글) 표시와 구글 계정 연결
 class SessionSheet extends StatefulWidget {
   const SessionSheet({
@@ -89,14 +90,48 @@ class _SessionSheetState extends State<SessionSheet> {
     if (!codePattern.hasMatch(code)) {
       throw const SessionError('참가 코드 6자리를 확인해 주세요');
     }
-    await joinAsMember(code);
+    await enterSession(code);
     if (mounted) Navigator.pop(context);
   });
 
   Future<void> _rejoin(String code) => _run(() async {
-    await joinAsMember(code);
+    await enterSession(code);
     if (mounted) Navigator.pop(context);
   });
+
+  /// 고정 세션으로 호스트로 돌아간다(시트는 그대로 두고 호스트 화면으로 바뀐다).
+  Future<void> _resumePinned(String code) => _run(() async {
+    final role = await enterSession(code);
+    if (role != SessionRole.host) {
+      throw const SessionError('이 계정이 만든 세션이 아닙니다');
+    }
+  });
+
+  Future<void> _setPinned(String code, bool pinned) => _run(() async {
+    final user = await Auth.ensureSignedIn();
+    await _repo.setPinned(user.uid, pinned ? code : null);
+  });
+
+  /// 고정 세션에서 나간다. 세션은 닫지 않으므로 참가자는 그대로 남고, 나중에 다시 돌아올 수 있다.
+  Future<void> _leaveHost(String code) => _run(() async {
+    widget.onEnded(); // 마지막 명단·통계를 기기에도 저장해 둔다
+    await SessionInfo.set(null);
+    _pinnedFuture = null;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('세션 $code는 그대로 유지돼요. 언제든 돌아올 수 있어요')),
+      );
+    }
+  });
+
+  /// 세션 메뉴를 열 때 한 번 읽는 고정 세션 코드.
+  Future<String?>? _pinnedFuture;
+
+  Future<String?> _pinned() {
+    final uid = Auth.user?.uid;
+    if (uid == null) return Future.value(null);
+    return _pinnedFuture ??= _repo.pinnedSession(uid).catchError((_) => null);
+  }
 
   Future<void> _end(String code) async {
     final ok = await showDialog<bool>(
@@ -119,6 +154,11 @@ class _SessionSheetState extends State<SessionSheet> {
     if (ok != true) return;
     await _run(() async {
       await _repo.close(code);
+      final uid = Auth.user?.uid;
+      // 고정해 둔 세션이었다면 고정도 푼다(끝난 세션으로는 돌아갈 수 없다).
+      if (uid != null && await _repo.pinnedSession(uid) == null) {
+        await _repo.setPinned(uid, null);
+      }
       widget.onEnded();
       await SessionInfo.set(null);
     });
@@ -177,6 +217,30 @@ class _SessionSheetState extends State<SessionSheet> {
   }
 
   List<Widget> _idleSection(ThemeData theme) => [
+    // 고정 세션: 나갔다가도 호스트로 바로 돌아간다.
+    FutureBuilder<String?>(
+      future: _pinned(),
+      builder: (context, snap) {
+        final code = snap.data;
+        if (code == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Card(
+            margin: EdgeInsets.zero,
+            color: theme.colorScheme.tertiaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.push_pin),
+              title: Text('고정 세션 $code'),
+              subtitle: const Text('호스트로 돌아가 이어서 진행해요'),
+              trailing: FilledButton(
+                onPressed: _busy ? null : () => _resumePinned(code),
+                child: const Text('돌아가기'),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
     // 최근에 참가했던 세션: 코드를 다시 입력하지 않고 바로 들어간다.
     ValueListenableBuilder<String?>(
       valueListenable: SessionInfo.lastJoined,
@@ -320,11 +384,55 @@ class _SessionSheetState extends State<SessionSheet> {
         ),
       ),
     ],
-    const SizedBox(height: 12),
-    OutlinedButton.icon(
-      onPressed: _busy ? null : () => _end(code),
-      icon: const Icon(Icons.stop_circle_outlined),
-      label: const Text('세션 끝내기'),
+    const SizedBox(height: 4),
+    StreamBuilder<String?>(
+      stream: Auth.user == null ? null : _repo.watchPinned(Auth.user!.uid),
+      builder: (context, snap) {
+        final pinned = snap.data == code;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(
+                pinned ? Icons.push_pin : Icons.push_pin_outlined,
+              ),
+              title: const Text('고정 세션'),
+              subtitle: Text(
+                pinned
+                    ? '나가도 세션이 유지돼요. 다른 세션을 열거나 참가했다가 세션 메뉴에서 돌아올 수 있어요'
+                    : '같은 코드로 계속 쓰는 세션이면 고정해 두세요',
+              ),
+              value: pinned,
+              onChanged: _busy ? null : (v) => _setPinned(code, v),
+            ),
+            if (snap.data != null && !pinned)
+              Text(
+                '고정하면 지금 고정된 세션 ${snap.data} 대신 이 세션이 고정됩니다.',
+                style: theme.textTheme.bodySmall,
+              ),
+            const SizedBox(height: 8),
+            if (pinned) ...[
+              FilledButton.tonalIcon(
+                onPressed: _busy ? null : () => _leaveHost(code),
+                icon: const Icon(Icons.logout),
+                label: const Text('나가기 (세션 유지)'),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '끝내려면 고정을 먼저 풀어 주세요.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ] else
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _end(code),
+                icon: const Icon(Icons.stop_circle_outlined),
+                label: const Text('세션 끝내기'),
+              ),
+          ],
+        );
+      },
     ),
   ];
 
@@ -359,7 +467,7 @@ class _SessionSheetState extends State<SessionSheet> {
   Future<void> _signOut() async {
     // 세션 중에 사용자가 바뀌면 호스트 권한을 잃으므로 먼저 끝내게 한다.
     if (SessionInfo.current.value != null) {
-      setState(() => _error = '세션을 끝낸 뒤에 로그아웃할 수 있습니다');
+      setState(() => _error = '세션에서 나간 뒤에 로그아웃할 수 있습니다');
       return;
     }
     final ok = await showDialog<bool>(
