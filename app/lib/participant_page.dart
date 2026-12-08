@@ -180,6 +180,8 @@ class _ParticipantPageState extends State<ParticipantPage> {
     final route = DialogRoute<void>(
       context: context,
       builder: (_) => WinnerDialog(
+        // 내 이름이 걸리면 축하(폭죽), 다른 사람이면 결과 안내만.
+        isMe: _me != null && _me!.name == r.winnerName,
         outcome: RoundOutcome(
           winnerName: r.winnerName,
           winner: winner,

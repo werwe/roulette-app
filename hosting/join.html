@@ -96,6 +96,7 @@
     .winner { width: min(360px, 100%); border-radius: 28px; padding: 28px 22px 20px; text-align: center;
       background: linear-gradient(180deg, #13284a, #070d1c); border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
       box-shadow: 0 0 32px color-mix(in srgb, var(--c) 30%, transparent); animation: pop .35s cubic-bezier(.2,1.4,.4,1); }
+    canvas.fireworks { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 60; }
     @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     .emblem { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 12px; display: grid; place-items: center; font-size: 48px;
       background: radial-gradient(color-mix(in srgb, var(--c) 35%, transparent), color-mix(in srgb, var(--c) 6%, transparent));
@@ -341,17 +342,59 @@
   // 당첨 팝업(최신 결과 하나만)
   function showResult(r) {
     const winner = st.roster.find((e) => e.name === r.winnerName);
+    const me = st.roster.find((e) => e.id === st.member?.rosterItemId);
+    const isMe = !!me && me.name === r.winnerName; // 내가 걸리면 축하, 아니면 결과 안내
     const issued = r.exemptionIssued === true;
-    const c = issued ? 'var(--gold)' : 'var(--accent)';
+    const c = !isMe ? '#ffffffb3' : (issued ? 'var(--gold)' : 'var(--accent)');
     const body = issued
-      ? `<p style="color:#fffd;margin:0">3연속 이시네요, 면제권을 넣어드렸어요</p>`
+      ? `<p style="color:#fffd;margin:0">${isMe ? '3연속 이시네요, 면제권을 넣어드렸어요' : '3연속이라 면제권을 받았어요'}</p>`
       : (winner && r.streak > 0 ? `<span class="pill">🔥 ${r.streak}연속</span>` : (!winner ? '<p class="note">명단에 없는 이름이에요</p>' : ''));
     $popup.innerHTML = `<div class="scrim"><div class="winner" style="--c:${c}">
-      <div class="emblem">${issued ? '🎟️' : '🏆'}</div><div class="lbl">당첨</div>
+      <div class="emblem">${!isMe ? '📣' : (issued ? '🎟️' : '🏆')}</div><div class="lbl">${isMe ? '내가 당첨' : '이번 당첨'}</div>
       <div class="wn">${esc(r.winnerName)}</div>${body}
-      <button class="btn" id="ok">확인</button></div></div>`;
+      <button class="btn" id="ok">확인</button></div></div>${isMe ? '<canvas class="fireworks"></canvas>' : ''}`;
     $popup.classList.remove('hidden');
+    if (isMe) fireworks($popup.querySelector('canvas.fireworks'), issued);
     document.getElementById('ok').onclick = () => { $popup.classList.add('hidden'); $popup.innerHTML = ''; };
+  }
+
+  // 축하 폭죽: 팝업 위에 약 3초 동안 다섯 번 터진다(앱의 Fireworks 와 같은 모양).
+  function fireworks(cv, gold) {
+    if (!cv) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+    const colors = gold ? ['#ffd86b', '#ffb347', '#fff3c4', '#5ff6ff', '#fff'] : ['#5ff6ff', '#ff6bd6', '#ffd86b', '#8bff8b', '#fff'];
+    const total = 3.2, life = 1.3;
+    const bursts = Array.from({ length: 5 }, (_, i) => ({
+      start: (i * 0.13 + Math.random() * 0.05) * total,
+      x: (0.15 + Math.random() * 0.7) * W, y: (0.12 + Math.random() * 0.4) * H,
+      sparks: Array.from({ length: 36 }, (_, k) => {
+        const a = k / 36 * Math.PI * 2 + Math.random() * 0.2, sp = 140 + Math.random() * 110;
+        return { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, c: Math.random() < 0.5 ? colors[i % colors.length] : colors[Math.floor(Math.random() * colors.length)] };
+      }),
+    }));
+    const t0 = performance.now();
+    (function frame(now) {
+      if (!cv.isConnected) return;
+      const t = (now - t0) / 1000;
+      ctx.clearRect(0, 0, W, H);
+      for (const b of bursts) {
+        const age = t - b.start; if (age < 0 || age > life) continue;
+        const p = age / life, fade = 1 - p, spread = 1 - Math.pow(1 - p, 3), drop = 90 * p * p;
+        if (p < 0.15) { ctx.globalAlpha = (1 - p / 0.15) * 0.8; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, 18 * (1 - p / 0.15) + 4, 0, Math.PI * 2); ctx.fill(); }
+        for (const s of b.sparks) {
+          const x = b.x + s.vx * spread, y = b.y + s.vy * spread + drop;
+          const tx = b.x + s.vx * spread * 0.86, ty = b.y + s.vy * spread * 0.86 + drop;
+          ctx.globalAlpha = fade * 0.5; ctx.strokeStyle = s.c; ctx.lineWidth = 1.6 * fade + 0.4;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+          ctx.globalAlpha = fade; ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(x, y, 2.6 * fade + 0.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (t < total) requestAnimationFrame(frame); else cv.remove();
+    })(t0);
   }
 
   // ---------- 동작 ----------

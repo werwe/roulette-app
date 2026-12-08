@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'roster.dart';
@@ -339,9 +341,13 @@ class _SmallChip extends StatelessWidget {
 /// - 빛나는 트로피 엠블럼, "당첨" 라벨, 큰 당첨자 이름, 연속 배지
 /// - 3연속(면제권 발급)이면 큰 면제권 아이콘과 한 줄 안내만 보여 준다
 class WinnerDialog extends StatelessWidget {
-  const WinnerDialog({super.key, required this.outcome});
+  const WinnerDialog({super.key, required this.outcome, this.isMe});
 
   final RoundOutcome outcome;
+
+  /// 참가자 화면에서: 내가 당첨이면 true(축하), 다른 사람이면 false(결과 안내).
+  /// 호스트 화면은 null(누가 걸렸든 축하).
+  final bool? isMe;
 
   static const _neon = Color(0xFF5FF6FF);
   static const _gold = Color(0xFFFFD86B);
@@ -351,9 +357,12 @@ class WinnerDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final issued = outcome.exemptionIssued;
     final inRoster = outcome.winner != null;
-    final accent = issued ? _gold : _neon;
+    final other = isMe == false;
+    final accent = other
+        ? Colors.white.withValues(alpha: 0.7)
+        : (issued ? _gold : _neon);
 
-    return Dialog(
+    final dialog = Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 36),
@@ -394,11 +403,17 @@ class WinnerDialog extends StatelessWidget {
             children: [
               _Emblem(
                 color: accent,
-                icon: issued ? null : Icons.emoji_events_rounded,
+                icon: other
+                    ? Icons.campaign_rounded
+                    : (issued ? null : Icons.emoji_events_rounded),
               ),
               const SizedBox(height: 14),
               Text(
-                '당첨',
+                switch (isMe) {
+                  true => '내가 당첨',
+                  false => '이번 당첨',
+                  null => '당첨',
+                },
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: accent,
                   letterSpacing: 6,
@@ -420,7 +435,9 @@ class WinnerDialog extends StatelessWidget {
               const SizedBox(height: 14),
               if (issued)
                 Text(
-                  '$streakForExemption연속 이시네요, 면제권을 넣어드렸어요',
+                  other
+                      ? '$streakForExemption연속이라 면제권을 받았어요'
+                      : '$streakForExemption연속 이시네요, 면제권을 넣어드렸어요',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: Colors.white.withValues(alpha: 0.9),
@@ -461,7 +478,163 @@ class WinnerDialog extends StatelessWidget {
         ),
       ),
     );
+    if (other) return dialog;
+    // 축하 폭죽: 게임 화면의 폭죽은 팝업에 가려지므로 팝업 위에 함께 터뜨린다(터치는 통과).
+    return Stack(
+      children: [
+        dialog,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Fireworks(colors: issued ? _goldBurst : _neonBurst),
+          ),
+        ),
+      ],
+    );
   }
+
+  static const _neonBurst = [
+    Color(0xFF5FF6FF),
+    Color(0xFFFF6BD6),
+    Color(0xFFFFD86B),
+    Color(0xFF8BFF8B),
+    Colors.white,
+  ];
+  static const _goldBurst = [
+    Color(0xFFFFD86B),
+    Color(0xFFFFB347),
+    Color(0xFFFFF3C4),
+    Color(0xFF5FF6FF),
+    Colors.white,
+  ];
+}
+
+/// 화면 위쪽 여기저기서 터지는 폭죽. 약 3초 동안 다섯 번 터지고 사라진다.
+class Fireworks extends StatefulWidget {
+  const Fireworks({super.key, required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  State<Fireworks> createState() => _FireworksState();
+}
+
+class _FireworksState extends State<Fireworks>
+    with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 3200);
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _duration,
+  )..forward();
+  late final List<_Burst> _bursts = _makeBursts();
+
+  List<_Burst> _makeBursts() {
+    final r = Random();
+    return List.generate(5, (i) {
+      final color = widget.colors[i % widget.colors.length];
+      return _Burst(
+        start: i * 0.13 + r.nextDouble() * 0.05,
+        // 화면 비율 좌표(0~1). 팝업 둘레와 위쪽에서 터진다.
+        center: Offset(
+          0.15 + r.nextDouble() * 0.7,
+          0.12 + r.nextDouble() * 0.4,
+        ),
+        sparks: List.generate(36, (k) {
+          final a = k / 36 * 2 * pi + r.nextDouble() * 0.2;
+          final speed = 140 + r.nextDouble() * 110;
+          return _Spark(
+            Offset(cos(a), sin(a)) * speed,
+            r.nextBool()
+                ? color
+                : widget.colors[r.nextInt(widget.colors.length)],
+          );
+        }),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (_, _) => CustomPaint(
+      painter: _FireworksPainter(_bursts, _c.value, _duration),
+      size: Size.infinite,
+    ),
+  );
+}
+
+class _Burst {
+  const _Burst({
+    required this.start,
+    required this.center,
+    required this.sparks,
+  });
+  final double start;
+  final Offset center;
+  final List<_Spark> sparks;
+}
+
+class _Spark {
+  const _Spark(this.velocity, this.color);
+  final Offset velocity;
+  final Color color;
+}
+
+class _FireworksPainter extends CustomPainter {
+  _FireworksPainter(this.bursts, this.t, this.duration);
+
+  final List<_Burst> bursts;
+  final double t;
+  final Duration duration;
+
+  static const _life = 1.3; // 초
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = duration.inMilliseconds / 1000;
+    final now = t * total;
+    final paint = Paint()..style = PaintingStyle.fill;
+    for (final b in bursts) {
+      final age = now - b.start * total;
+      if (age < 0 || age > _life) continue;
+      final p = age / _life;
+      final center = Offset(
+        b.center.dx * size.width,
+        b.center.dy * size.height,
+      );
+      final fade = (1 - p).clamp(0.0, 1.0);
+      // 터지는 순간의 섬광
+      if (p < 0.15) {
+        paint.color = Colors.white.withValues(alpha: (1 - p / 0.15) * 0.8);
+        canvas.drawCircle(center, 18 * (1 - p / 0.15) + 4, paint);
+      }
+      for (final s in b.sparks) {
+        // 바깥으로 퍼지며 느려지고, 중력으로 처진다.
+        final spread = 1 - pow(1 - p, 3).toDouble();
+        final pos = center + s.velocity * spread + Offset(0, 90 * p * p);
+        paint.color = s.color.withValues(alpha: fade);
+        canvas.drawCircle(pos, 2.6 * fade + 0.8, paint);
+        // 꼬리
+        final tail =
+            center + s.velocity * (spread * 0.86) + Offset(0, 90 * p * p);
+        canvas.drawLine(
+          tail,
+          pos,
+          Paint()
+            ..color = s.color.withValues(alpha: fade * 0.5)
+            ..strokeWidth = 1.6 * fade + 0.4,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FireworksPainter old) => old.t != t;
 }
 
 /// 빛나는 원형 엠블럼. icon 이 없으면 큰 면제권(🎟️)을 보여 준다.
