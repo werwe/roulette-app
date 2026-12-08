@@ -252,9 +252,8 @@ class _RoulettePageState extends State<RoulettePage> {
       context: context,
       builder: (_) => WinnerDialog(
         outcome: outcome,
-        // 호스트도 내 계정과 연결된 이름(예: app03)이 있으면 그 기준으로:
-        // 내가 걸리면 축하, 다른 사람이면 결과 안내. 내 이름이 없으면 누가 걸렸든 축하.
-        isMe: _myName == null ? null : _myName == outcome.winnerName,
+        // 내 계정과 연결된 이름(예: app03) 기준. 세션 화면과 같은 규칙.
+        isMe: winnerIsMe(_myName, outcome.winnerName),
       ),
     );
     // 면제권을 쓴 사람을 다시 넣는다. 팝업을 닫은 뒤에 해서 게임 결과 화면을 지키지 않는다.

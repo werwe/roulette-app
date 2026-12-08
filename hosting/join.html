@@ -343,18 +343,20 @@
   function showResult(r) {
     const winner = st.roster.find((e) => e.name === r.winnerName);
     const me = st.roster.find((e) => e.id === st.member?.rosterItemId);
-    const isMe = !!me && me.name === r.winnerName; // 내가 걸리면 축하, 아니면 결과 안내
+    // 앱(winnerIsMe)과 같은 규칙: 내 이름이 있으면 내가 걸릴 때만 축하, 없으면 누가 걸렸든 축하
+    const isMe = me ? me.name === r.winnerName : null;
+    const other = isMe === false;
     const issued = r.exemptionIssued === true;
-    const c = !isMe ? '#ffffffb3' : (issued ? 'var(--gold)' : 'var(--accent)');
+    const c = other ? '#ffffffb3' : (issued ? 'var(--gold)' : 'var(--accent)');
     const body = issued
-      ? `<p style="color:#fffd;margin:0">${isMe ? '3연속 이시네요, 면제권을 넣어드렸어요' : '3연속이라 면제권을 받았어요'}</p>`
+      ? `<p style="color:#fffd;margin:0">${other ? '3연속이라 면제권을 받았어요' : '3연속 이시네요, 면제권을 넣어드렸어요'}</p>`
       : (winner && r.streak > 0 ? `<span class="pill">🔥 ${r.streak}연속</span>` : (!winner ? '<p class="note">명단에 없는 이름이에요</p>' : ''));
     $popup.innerHTML = `<div class="scrim"><div class="winner" style="--c:${c}">
-      <div class="emblem">${!isMe ? '📣' : (issued ? '🎟️' : '🏆')}</div><div class="lbl">${isMe ? '내가 당첨' : '이번 당첨'}</div>
+      <div class="emblem">${other ? '📣' : (issued ? '🎟️' : '🏆')}</div><div class="lbl">${isMe === true ? '내가 당첨' : other ? '이번 당첨' : '당첨'}</div>
       <div class="wn">${esc(r.winnerName)}</div>${body}
-      <button class="btn" id="ok">확인</button></div></div>${isMe ? '<canvas class="fireworks"></canvas>' : ''}`;
+      <button class="btn" id="ok">확인</button></div></div>${other ? '' : '<canvas class="fireworks"></canvas>'}`;
     $popup.classList.remove('hidden');
-    if (isMe) fireworks($popup.querySelector('canvas.fireworks'), issued);
+    if (!other) fireworks($popup.querySelector('canvas.fireworks'), issued);
     document.getElementById('ok').onclick = () => { $popup.classList.add('hidden'); $popup.innerHTML = ''; };
   }
 

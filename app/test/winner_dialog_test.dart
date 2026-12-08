@@ -42,4 +42,10 @@ void main() {
     expect(find.text('3연속이라 면제권을 받았어요'), findsOneWidget);
     expect(find.byType(Fireworks), findsNothing);
   });
+
+  test('팝업 규칙: 내 이름 기준, 없으면 축하', () {
+    expect(winnerIsMe('app03', 'app03'), isTrue);
+    expect(winnerIsMe('app03', 'j'), isFalse);
+    expect(winnerIsMe(null, 'j'), isNull);
+  });
 }

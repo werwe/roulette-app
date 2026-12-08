@@ -340,6 +340,12 @@ class _SmallChip extends StatelessWidget {
 /// 당첨 팝업: 게임과 같은 어두운 네온 톤의 카드.
 /// - 빛나는 트로피 엠블럼, "당첨" 라벨, 큰 당첨자 이름, 연속 배지
 /// - 3연속(면제권 발급)이면 큰 면제권 아이콘과 한 줄 안내만 보여 준다
+/// 당첨 팝업을 누구 기준으로 띄울지(호스트·세션 화면·웹이 같은 규칙을 쓴다).
+/// 내 이름이 있으면: 내가 걸리면 true(축하), 다른 사람이면 false(결과 안내).
+/// 내 이름이 없으면 null(누가 걸렸든 축하).
+bool? winnerIsMe(String? myName, String winnerName) =>
+    myName == null ? null : myName == winnerName;
+
 class WinnerDialog extends StatelessWidget {
   const WinnerDialog({super.key, required this.outcome, this.isMe});
 
