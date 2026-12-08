@@ -1,11 +1,10 @@
 {
   "versionName": "1.0.0",
-  "build": 9,
-  "tag": "v0.8",
-  "publishedAt": "2026-12-07",
+  "build": 10,
+  "tag": "v0.9",
+  "publishedAt": "2026-12-08",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "구글 프로필 사진: 구글 로그인한 사람은 명단 아바타에 사진이 보여요",
-    "고정 세션: 나가도 세션이 유지되고 언제든 호스트로 돌아갈 수 있어요"
+    "결과 미리 내기: 남은 구슬이 모두 같은 이름이면 다 들어오기 전에 바로 결과가 나와요"
   ]
 }
