@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'app_update.dart';
 import 'auth.dart';
 import 'invite.dart';
+import 'live.dart';
+import 'live_card.dart';
 import 'push.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -32,6 +34,14 @@ class _ParticipantPageState extends State<ParticipantPage> {
   bool _closed = false;
   bool _missing = false;
   SessionResult? _lastResult;
+
+  /// 게임 진행 상황(레인 경주)과 마지막으로 소식을 받은 때(끊김 판단).
+  LiveProgress _live = LiveProgress.idle;
+  DateTime _liveAt = DateTime.now();
+  Timer? _staleTick;
+  static const _staleAfter = Duration(seconds: 15);
+  bool get _liveStale =>
+      _live.running && DateTime.now().difference(_liveAt) > _staleAfter;
 
   /// 처음 받은 결과는 팝업 없이 보여 주기만 한다(들어오기 전 결과).
   String? _seenRoundId;
@@ -71,6 +81,7 @@ class _ParticipantPageState extends State<ParticipantPage> {
 
   @override
   void dispose() {
+    _staleTick?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -99,7 +110,18 @@ class _ParticipantPageState extends State<ParticipantPage> {
       _missing = !snap.exists;
       _closed = data?['closed'] == true;
       _lastResult = result;
+      _live = LiveProgress.fromJson(data?['live']);
+      _liveAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
     });
+    // 진행 중에는 소식이 끊겼는지 몇 초마다 다시 본다.
+    if (_live.running) {
+      _staleTick ??= Timer.periodic(const Duration(seconds: 3), (_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _staleTick?.cancel();
+      _staleTick = null;
+    }
     _seenRoundId = result?.roundId ?? _seenRoundId;
     if (isNew) _showResult(result);
   }
@@ -356,7 +378,16 @@ class _ParticipantPageState extends State<ParticipantPage> {
         else
           _myCard(theme, me),
         const SizedBox(height: 12),
-        _resultCard(theme),
+        // 게임이 도는 동안은 진행 상황(레인 경주), 끝나면 최근 결과.
+        if (_live.running && !_closed)
+          LiveCard(
+            live: _live,
+            roster: _roster,
+            myName: me?.name,
+            stale: _liveStale,
+          )
+        else
+          _resultCard(theme),
         const SizedBox(height: 12),
         Text('명단', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),

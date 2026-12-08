@@ -13,6 +13,7 @@ import 'auth.dart';
 import 'firebase_options.dart';
 import 'game_server.dart';
 import 'invite.dart';
+import 'live.dart';
 import 'participant_page.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -114,6 +115,9 @@ class _RoulettePageState extends State<RoulettePage> {
   /// 호스트로 세션을 열고 있으면 참가 코드.
   String? _hostCode;
 
+  /// 진행 상황(레인 경주)을 세션에 쓰는 속도 조절기. 호스트 세션 중에만 쓴다.
+  LiveReporter? _live;
+
   @override
   void initState() {
     super.initState();
@@ -125,6 +129,7 @@ class _RoulettePageState extends State<RoulettePage> {
           onPageStarted: (_) {
             _pageReady = false;
             _round = null;
+            _live?.stop(write: true); // 새로고침 등으로 판이 사라짐
             if (mounted && _running) setState(() => _running = false);
           },
           onPageFinished: (_) {
@@ -149,6 +154,7 @@ class _RoulettePageState extends State<RoulettePage> {
   void dispose() {
     SessionInfo.current.removeListener(_attachSession);
     _rosterSub?.cancel();
+    _live?.stop(write: true);
     _gameServer.stop();
     super.dispose();
   }
@@ -161,6 +167,11 @@ class _RoulettePageState extends State<RoulettePage> {
     _rosterSub?.cancel();
     _rosterSub = null;
     _remote = {};
+    // 진행 중에 세션을 나가면 참가자 화면의 진행 카드를 닫아 둔다.
+    _live?.stop(write: true);
+    _live = code == null
+        ? null
+        : LiveReporter((live) => _repo.writeLive(code, live));
     setState(() => _hostCode = code);
     if (code == null) {
       _loadRoster();
@@ -210,6 +221,13 @@ class _RoulettePageState extends State<RoulettePage> {
     try {
       data = jsonDecode(msg.message) as Map<String, dynamic>;
     } catch (_) {}
+    if (data['state'] == 'progress') {
+      // 진행 중인 판만 세션에 알린다(결과가 나오면 recordRound 가 running:false 를 쓴다).
+      if (_round != null) {
+        _live?.report(LiveProgress.fromJson({...data, 'running': true}));
+      }
+      return;
+    }
     if (_running) setState(() => _running = false);
     _finishRound(data['winner'] as String?, [
       for (final n in (data['order'] as List?) ?? const []) '$n',
@@ -224,9 +242,11 @@ class _RoulettePageState extends State<RoulettePage> {
     final participants = _round;
     _round = null;
     if (participants == null || winnerName == null || winnerName.isEmpty) {
+      _live?.stop(write: true); // 결과 없이 끝남
       _syncToWeb();
       return;
     }
+    _live?.stop(); // 결과 기록(recordRound)이 running:false 를 함께 쓴다
     late RoundOutcome outcome;
     setState(() {
       outcome = applyRoundResult(_items, participants, winnerName);
@@ -278,12 +298,36 @@ class _RoulettePageState extends State<RoulettePage> {
     // 해상도는 앱이 정한다(웹 설정 패널은 숨김). Ultra는 프레임이 떨어져 High를 쓴다.
     if (window.roulette && window.roulette.getResolution() !== 'high') window.roulette.setResolution('high');
     var last = null;
+    // 진행 상황(레인 경주): 사람별 남은 구슬 수와 가장 뒤처진 구슬의 진행률(%). 바뀔 때만 보낸다.
+    var progressTimer = null, lastProgress = '';
+    function progress(){
+      var r = window.roulette;
+      if (!r || !r._stage) return;
+      var goal = r._stage.goalY || 1, left = {}, pos = {};
+      var marbles = r._marbles || [];
+      for (var i = 0; i < marbles.length; i++) {
+        var m = marbles[i];
+        left[m.name] = (left[m.name] || 0) + 1;
+        var p = Math.max(0, Math.min(100, Math.round(m.y / goal * 100)));
+        pos[m.name] = pos[m.name] === undefined ? p : Math.min(pos[m.name], p);
+      }
+      var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos });
+      if (msg === lastProgress) return;
+      lastProgress = msg;
+      RouletteBridge.postMessage(msg);
+    }
     function report(){
       var running = st.classList.contains('hide');
       if (running === last) return;
       var wasRunning = last === true;
       last = running;
-      if (running) { RouletteBridge.postMessage('running'); return; }
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (running) {
+        RouletteBridge.postMessage('running');
+        lastProgress = '';
+        progressTimer = setInterval(progress, 500);
+        return;
+      }
       if (!wasRunning) { RouletteBridge.postMessage('{"state":"idle"}'); return; }
       // 게임 종료: 당첨자(_result)와 도착 순서(_winners)를 읽어 보낸다.
       setTimeout(function(){

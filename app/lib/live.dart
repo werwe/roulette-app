@@ -1,0 +1,163 @@
+import 'dart:async';
+
+/// 게임 진행 상황(세션 문서의 live). 호스트가 쓰고 참가자 화면이 레인 경주로 보여 준다.
+///
+/// ```
+/// sessions/{code}.live = {
+///   running, total, remaining,
+///   left: {이름: 남은 구슬 수},   // 남은 구슬이 있는 사람만
+///   pos:  {이름: 0~100},          // 그 사람의 가장 뒤처진 구슬 진행률
+///   roundStartedAt, updatedAt
+/// }
+/// ```
+class LiveProgress {
+  const LiveProgress({
+    required this.running,
+    required this.total,
+    required this.left,
+    required this.pos,
+  });
+
+  final bool running;
+  final int total;
+  final Map<String, int> left;
+  final Map<String, int> pos;
+
+  static const idle = LiveProgress(running: false, total: 0, left: {}, pos: {});
+
+  int get remaining => left.values.fold(0, (a, b) => a + b);
+
+  /// 0~1: 들어온 구슬 비율.
+  double get done => total == 0 ? 0 : (total - remaining) / total;
+
+  static LiveProgress fromJson(Object? raw) {
+    if (raw is! Map) return idle;
+    Map<String, int> ints(Object? m) => m is Map
+        ? {
+            for (final e in m.entries)
+              if (e.value is num) '${e.key}': (e.value as num).toInt(),
+          }
+        : <String, int>{};
+    final left = ints(raw['left'])..removeWhere((_, v) => v <= 0);
+    final pos = ints(raw['pos']);
+    return LiveProgress(
+      running: raw['running'] == true,
+      total: (raw['total'] as num?)?.toInt() ?? 0,
+      left: left,
+      pos: {for (final n in left.keys) n: (pos[n] ?? 0).clamp(0, 100)},
+    );
+  }
+
+  /// 게임에서 온 진행 보고({total, left, pos})를 서버에 쓸 값으로.
+  Map<String, dynamic> toJson() => {
+    'running': running,
+    'total': total,
+    'remaining': remaining,
+    'left': left,
+    'pos': pos,
+  };
+
+  /// 레인 순서: 앞선 사람이 위, 꼴찌가 아래.
+  /// 진행률이 같으면 남은 구슬이 많은 쪽을 더 뒤로(꼴찌 위험이 크다), 그다음 이름순.
+  List<String> get lanes {
+    final names = left.keys.toList();
+    names.sort((a, b) {
+      final p = pos[b]!.compareTo(pos[a]!);
+      if (p != 0) return p;
+      final l = left[a]!.compareTo(left[b]!);
+      return l != 0 ? l : a.compareTo(b);
+    });
+    return names;
+  }
+
+  /// 지금 꼴찌 후보(가장 뒤처진 구슬의 주인). 한 명도 없으면 null.
+  String? get last => left.isEmpty ? null : lanes.last;
+
+  /// 두 명만 남은 막판 접전.
+  bool get showdown => left.length == 2;
+
+  /// 막판 접전의 긴장도 0~1: 두 사람 진행률 차이가 작을수록 1에 가깝다.
+  double get tension {
+    if (!showdown) return 0;
+    final l = lanes;
+    final gap = (pos[l.first]! - pos[l.last]!).abs();
+    return (1 - gap / 30).clamp(0.0, 1.0);
+  }
+
+  /// 보여 줄 레인(사람이 많으면 꼴찌 쪽 [keep]명과 나만). 나머지 수는 hidden.
+  ({List<String> shown, int hidden}) visibleLanes({
+    String? me,
+    int max = 8,
+    int keep = 6,
+  }) {
+    final all = lanes;
+    if (all.length <= max) return (shown: all, hidden: 0);
+    final tail = all.sublist(all.length - keep);
+    final shown = [
+      if (me != null && all.contains(me) && !tail.contains(me)) me,
+      ...tail,
+    ];
+    return (shown: shown, hidden: all.length - shown.length);
+  }
+}
+
+/// 호스트: 진행 보고를 Firestore 에 쓰는 속도를 조절한다.
+/// - 바뀌면 바로 쓰되 1초에 1번 이하(묶인 마지막 값은 반드시 쓴다)
+/// - 바뀐 게 없어도 5초마다 한 번 써서 참가자가 끊김을 알 수 있게 한다
+class LiveReporter {
+  LiveReporter(
+    this._write, {
+    this.minInterval = const Duration(seconds: 1),
+    this.heartbeat = const Duration(seconds: 5),
+  });
+
+  final Future<void> Function(Map<String, dynamic> live) _write;
+  final Duration minInterval;
+  final Duration heartbeat;
+
+  LiveProgress? _latest;
+  Timer? _cooldown; // 쓰고 난 뒤 minInterval 동안은 바로 쓰지 않는다
+  bool _dirty = false; // 쉬는 동안 새 값이 들어옴
+  Timer? _beat; // 마지막으로 쓴 뒤 heartbeat 가 지나면 다시 쓴다
+
+  bool get active => _latest != null;
+
+  /// 판 시작 또는 진행 보고.
+  void report(LiveProgress p) {
+    _latest = p;
+    if (_cooldown != null) {
+      _dirty = true; // 쉬는 시간이 끝나면 최신 값을 쓴다
+      return;
+    }
+    _flush();
+  }
+
+  void _flush() {
+    final p = _latest;
+    if (p == null) return;
+    _dirty = false;
+    _write(p.toJson()).catchError((Object _) {});
+    _beat?.cancel();
+    _beat = Timer(heartbeat, _flush);
+    _cooldown?.cancel();
+    _cooldown = Timer(minInterval, () {
+      _cooldown = null;
+      if (_dirty) _flush();
+    });
+  }
+
+  /// 판이 끝났거나(결과 기록이 따로 running:false 를 쓸 때) 더 보고하지 않을 때.
+  /// [write] 가 true 면 running:false 를 직접 쓴다(결과 없이 끝난 경우).
+  void stop({bool write = false}) {
+    _cooldown?.cancel();
+    _cooldown = null;
+    _dirty = false;
+    _beat?.cancel();
+    _beat = null;
+    final wasActive = _latest != null;
+    _latest = null;
+    if (write && wasActive) {
+      _write(LiveProgress.idle.toJson()).catchError((Object _) {});
+    }
+  }
+}

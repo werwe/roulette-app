@@ -1,0 +1,436 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'live.dart';
+import 'roster.dart';
+import 'widgets.dart';
+
+/// 진행 상황 카드(4-2 레인 경주). 참가자 세션 화면에서 게임이 도는 동안 보여 준다.
+///
+/// - 레인: 사람마다 한 줄, 아바타가 그 사람의 가장 뒤처진 구슬 진행률만큼 간다
+/// - 앞선 사람이 위, 꼴찌가 아래. 추월하면 줄이 미끄러지듯 바뀐다
+/// - 구슬이 들어오면 줄이 반짝 + "+1 통과", 다 들어오면 "✅ 탈출!" 후 빠진다
+/// - 두 명만 남으면 "막판 접전", 차이가 작을수록 빠르게 맥박
+/// - 내가 꼴찌가 되면 카드가 살짝 흔들린다
+class LiveCard extends StatefulWidget {
+  const LiveCard({
+    super.key,
+    required this.live,
+    required this.roster,
+    this.myName,
+    this.stale = false,
+  });
+
+  final LiveProgress live;
+  final List<RosterItem> roster;
+  final String? myName;
+
+  /// 호스트에게서 한동안 소식이 없음(앱이 꺼졌거나 연결이 끊김).
+  final bool stale;
+
+  @override
+  State<LiveCard> createState() => _LiveCardState();
+}
+
+class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
+  static const _laneH = 54.0;
+  static const _move = Duration(milliseconds: 900);
+  static const _red = Color(0xFFFF5C7A);
+  static const _green = Color(0xFF6BFFA8);
+
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+  late final _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  );
+
+  /// 구슬이 막 들어온 사람: 이름 → (들어온 수, 효과 번호)
+  final _passed = <String, (int, int)>{};
+
+  /// 구슬이 다 들어와 빠지는 중인 사람: 이름 → 효과 번호
+  final _escaped = <String, int>{};
+  int _effect = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(LiveCard old) {
+    super.didUpdateWidget(old);
+    final before = old.live, now = widget.live;
+    final id = ++_effect;
+    for (final name in before.left.keys) {
+      final was = before.left[name]!;
+      final left = now.left[name];
+      if (left == null) {
+        _escaped[name] = id;
+      } else if (left < was) {
+        _passed[name] = (was - left, id);
+      }
+    }
+    if (now.last != before.last &&
+        now.last != null &&
+        now.last == widget.myName) {
+      _shake.forward(from: 0);
+    }
+    _syncPulse();
+    // 효과는 1.4초 보여 주고 지운다(그 사이 새 효과가 생긴 이름은 그대로 둔다).
+    Future<void>.delayed(const Duration(milliseconds: 1400), () {
+      if (!mounted) return;
+      setState(() {
+        _passed.removeWhere((_, v) => v.$2 == id);
+        _escaped.removeWhere((_, v) => v == id);
+      });
+    });
+  }
+
+  void _syncPulse() {
+    if (widget.live.showdown && !widget.stale) {
+      // 차이가 작을수록 빠르게(1.1초 → 0.45초)
+      final ms = (1100 - 650 * widget.live.tension).round();
+      if (_pulse.duration?.inMilliseconds != ms || !_pulse.isAnimating) {
+        _pulse.duration = Duration(milliseconds: ms);
+        _pulse.repeat(reverse: true);
+      }
+    } else if (_pulse.isAnimating) {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    _shake.dispose();
+    super.dispose();
+  }
+
+  RosterItem? _item(String name) {
+    for (final e in widget.roster) {
+      if (e.name == name) return e;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final live = widget.live;
+    if (widget.stale) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.wifi_off_rounded),
+          title: const Text('진행 상황을 받지 못하고 있어요'),
+          subtitle: const Text('호스트 앱이 꺼졌거나 연결이 끊겼을 수 있어요'),
+        ),
+      );
+    }
+
+    final view = live.visibleLanes(me: widget.myName);
+    final lanes = view.shown;
+    final ghosts = _escaped.keys
+        .where((name) => !live.left.containsKey(name))
+        .toList();
+    final rows = lanes.length + ghosts.length;
+
+    final title = live.showdown
+        ? '막판 접전!  ${live.lanes.first} vs ${live.lanes.last}'
+        : '진행 중';
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([_pulse, _shake]),
+      builder: (context, child) {
+        final glow = _pulse.value;
+        final t = _shake.value;
+        final dx = _shake.isAnimating ? sin(t * pi * 8) * 7 * (1 - t) : 0.0;
+        return Transform.translate(
+          offset: Offset(dx, 0),
+          child: Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: live.showdown
+                    ? Color.lerp(_red.withValues(alpha: 0.35), _red, glow)!
+                    : theme.colorScheme.outlineVariant,
+                width: live.showdown ? 1.5 + glow : 1,
+              ),
+              boxShadow: live.showdown
+                  ? [
+                      BoxShadow(
+                        color: _red.withValues(alpha: 0.35 * glow),
+                        blurRadius: 18,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: child,
+          ),
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  live.showdown ? '🔥' : '🎲',
+                  style: const TextStyle(fontSize: 20),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: live.showdown ? _red : null,
+                    ),
+                  ),
+                ),
+                Text(
+                  '남은 구슬 ${live.remaining} / ${live.total}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: live.done),
+              duration: _move,
+              builder: (_, v, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(value: v, minHeight: 6),
+              ),
+            ),
+            const SizedBox(height: 12),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 400),
+              height: rows * _laneH,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (var i = 0; i < lanes.length; i++)
+                    AnimatedPositioned(
+                      key: ValueKey('lane-${lanes[i]}'),
+                      duration: const Duration(milliseconds: 600),
+                      curve: Curves.easeInOutCubic,
+                      top: i * _laneH,
+                      left: 0,
+                      right: 0,
+                      height: _laneH,
+                      child: _lane(theme, lanes[i]),
+                    ),
+                  for (var g = 0; g < ghosts.length; g++)
+                    Positioned(
+                      key: ValueKey('ghost-${ghosts[g]}'),
+                      top: (lanes.length + g) * _laneH,
+                      left: 0,
+                      right: 0,
+                      height: _laneH,
+                      child: _escapedLane(theme, ghosts[g]),
+                    ),
+                ],
+              ),
+            ),
+            if (view.hidden > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '앞선 ${view.hidden}명은 접어 두었어요',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 8),
+            _mine(theme),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _lane(ThemeData theme, String name) {
+    final live = widget.live;
+    final isMe = name == widget.myName;
+    final isLast = name == live.last && live.left.length > 1;
+    final pos = live.pos[name] ?? 0;
+    final passed = _passed[name];
+    final flashing = passed != null;
+    final item = _item(name);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 350),
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: flashing
+            ? _green.withValues(alpha: 0.18)
+            : isLast
+            ? _red.withValues(alpha: 0.10)
+            : Colors.transparent,
+        border: isMe
+            ? Border.all(color: theme.colorScheme.primary, width: 1.4)
+            : null,
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 72,
+            // 글꼴이 커도 줄 높이를 넘지 않게 줄인다.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 72),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: isMe ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      flashing
+                          ? '+${passed.$1} 통과'
+                          : isLast
+                          ? '지금 꼴찌 🔥'
+                          : '구슬 ${live.left[name]}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: flashing ? _green : (isLast ? _red : null),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) {
+                const size = 28.0;
+                final track = max(0.0, c.maxWidth - size - 18);
+                return Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Positioned(
+                      left: size / 2,
+                      right: 18,
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: size / 2,
+                      child: AnimatedContainer(
+                        duration: _move,
+                        curve: Curves.easeOutCubic,
+                        height: 3,
+                        width: track * pos / 100,
+                        decoration: BoxDecoration(
+                          color: isLast ? _red : theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      right: 0,
+                      child: Text('🏁', style: TextStyle(fontSize: 14)),
+                    ),
+                    AnimatedPositioned(
+                      duration: _move,
+                      curve: Curves.easeOutCubic,
+                      left: track * pos / 100,
+                      child: MarbleAvatar(
+                        name: name,
+                        photoUrl: item?.avatarUrl,
+                        size: size,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _escapedLane(ThemeData theme, String name) =>
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: const Duration(milliseconds: 1400),
+        builder: (_, v, child) => Opacity(
+          opacity: v.clamp(0, 1),
+          child: Transform.translate(
+            offset: Offset((1 - v) * 40, 0),
+            child: child,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 72,
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge,
+                ),
+              ),
+              Text(
+                '✅ 탈출!',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: _green,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _mine(ThemeData theme) {
+    final me = widget.myName;
+    if (me == null) return const SizedBox.shrink();
+    final left = widget.live.left[me];
+    final item = _item(me);
+    final String text;
+    if (left != null) {
+      text = widget.live.last == me && widget.live.left.length > 1
+          ? '내 구슬: $left개 남음 · 지금 꼴찌예요 😱'
+          : '내 구슬: $left개 남음';
+    } else if (item != null && item.participating) {
+      text = '✅ 내 구슬 모두 통과, 꼴찌 걱정 끝!';
+    } else {
+      text = '이번 판은 불참이에요';
+    }
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+  }
+}

@@ -258,9 +258,17 @@ class SessionRepo {
           'exemptions': outcome.winner?.exemptions ?? 0,
           'at': FieldValue.serverTimestamp(),
         },
+        // 진행 상황 카드를 닫는다(결과 팝업으로 넘어간다).
+        'live': {'running': false},
       });
     await batch.commit();
   }
+
+  /// 게임 진행 상황(4-2 레인 경주). updatedAt 은 참가자가 끊김을 알아채는 데 쓴다.
+  Future<void> writeLive(String code, Map<String, dynamic> live) =>
+      session(code).update({
+        'live': {...live, 'updatedAt': FieldValue.serverTimestamp()},
+      });
 
   Future<void> close(String code) => session(code).update({'closed': true});
 

@@ -97,6 +97,39 @@
       background: linear-gradient(180deg, #13284a, #070d1c); border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
       box-shadow: 0 0 32px color-mix(in srgb, var(--c) 30%, transparent); animation: pop .35s cubic-bezier(.2,1.4,.4,1); }
     canvas.fireworks { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 60; }
+    /* 진행 상황(레인 경주) */
+    .live { position: relative; transition: border-color .3s, box-shadow .3s; }
+    .live-head { display: flex; align-items: center; gap: 8px; }
+    .live-head .ttl { font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .live .bar { height: 6px; border-radius: 4px; background: var(--line); margin: 10px 0 12px; overflow: hidden; }
+    .live .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .9s ease-out; }
+    .lanes { position: relative; transition: height .4s; }
+    .lane { position: absolute; left: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+      border-radius: 12px; transition: transform .6s cubic-bezier(.65,0,.35,1), background .35s, opacity 1.4s; }
+    .lane.last { background: #ff5c7a1a; }
+    .lane.pass { background: #6bffa82e; }
+    .lane.me { box-shadow: inset 0 0 0 1.4px var(--accent); }
+    .lane .who { width: 72px; flex: none; line-height: 1.15; }
+    .lane .who b { display: block; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lane .who small { font-size: .72rem; color: var(--muted); }
+    .lane.last .who small { color: #ff5c7a; } .lane.pass .who small { color: #6bffa8; }
+    .lane .track { position: relative; flex: 1; height: 30px; }
+    .lane .track::before { content: ''; position: absolute; left: 14px; right: 18px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--line); border-radius: 2px; }
+    .lane .fill { position: absolute; left: 14px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent);
+      width: calc((100% - 60px) * var(--p) / 100); transition: width .9s ease-out; }
+    .lane.last .fill { background: #ff5c7a; }
+    .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; }
+    .lane .avatar { position: absolute; top: 1px; width: 28px; height: 28px; font-size: 12px;
+      left: calc((100% - 46px) * var(--p) / 100); transition: left .9s ease-out; }
+    .lane.gone { opacity: 0; transform: translate(40px, var(--y)) !important; }
+    .lane.gone .who small { color: #6bffa8; font-weight: 800; font-size: .85rem; }
+    .live.showdown { border-color: #ff5c7a; animation: pulse var(--beat, 1.1s) ease-in-out infinite alternate; }
+    .live.showdown .ttl { color: #ff5c7a; }
+    @keyframes pulse { from { box-shadow: 0 0 0 #ff5c7a00; } to { box-shadow: 0 0 22px #ff5c7a88; } }
+    .live.shake { animation: shake .52s; }
+    @keyframes shake { 0%,100% { transform: none; } 15% { transform: translateX(-7px); } 30% { transform: translateX(6px); }
+      45% { transform: translateX(-5px); } 60% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+    .live .mine { margin-top: 8px; font-weight: 600; }
     @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     .emblem { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 12px; display: grid; place-items: center; font-size: 48px;
       background: radial-gradient(color-mix(in srgb, var(--c) 35%, transparent), color-mix(in srgb, var(--c) 6%, transparent));
@@ -327,7 +360,7 @@
       <div class="meta">${[e.streak > 0 ? `🔥${e.streak}` : '', `${e.wins || 0}/${e.played || 0}`, e.exemptions > 0 ? `🎟️${e.exemptions}` : ''].filter(Boolean).join('  ')}</div></div></div>`).join('');
     $app.innerHTML = `${topBar()}
       ${closed ? '<div class="card" style="border-color:#7a2a3a"><p class="error" style="margin:0">호스트가 세션을 끝냈어요.</p></div>' : ''}
-      ${meCard}${resultCard}${pushCard()}
+      ${meCard}${liveOn() ? '<div id="live-slot"></div>' : resultCard}${pushCard()}
       <div class="card"><h2>명단</h2>${list}</div>
       <button class="btn" id="leave">세션에서 나가기</button>
       <footer>구슬항아리 · based on Marble Roulette by lazygyu (MIT)</footer>`;
@@ -335,8 +368,121 @@
     const e1 = document.getElementById('exempt'); if (e1) e1.onclick = () => setMine({ exempt: true });
     const e2 = document.getElementById('unexempt'); if (e2) e2.onclick = () => setMine({ exempt: false });
     const p = document.getElementById('push'); if (p) p.onclick = enablePush;
-    if (r) document.getElementById('result').onclick = () => showResult(r);
+    if (r && !liveOn()) document.getElementById('result').onclick = () => showResult(r);
+    mountLive();
     document.getElementById('leave').onclick = () => { if (confirm('세션에서 나갈까요? 내 이름 연결이 풀려요.')) leave(); };
+  }
+
+  // ---------- 진행 상황(레인 경주, 앱 live_card.dart 와 같은 규칙) ----------
+  const LIVE_STALE_MS = 15000, LANE_H = 54;
+  function liveData() {
+    const raw = st.session?.live || {};
+    const left = {}, pos = {};
+    for (const [n, v] of Object.entries(raw.left || {})) if (v > 0) { left[n] = v; pos[n] = Math.max(0, Math.min(100, (raw.pos || {})[n] || 0)); }
+    const names = Object.keys(left).sort((a, b) => pos[b] - pos[a] || left[a] - left[b] || a.localeCompare(b));
+    const remaining = Object.values(left).reduce((a, b) => a + b, 0);
+    return { running: raw.running === true, total: raw.total || 0, left, pos, lanes: names, remaining,
+      last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
+  }
+  function liveOn() { return st.session?.live?.running === true && st.session?.closed !== true; }
+  let liveEl = null, livePrev = null, liveTick = null;
+  const liveLanes = new Map(); // 이름 → 줄 요소
+  function mountLive() {
+    const slot = document.getElementById('live-slot');
+    if (!slot) { if (liveTick) { clearInterval(liveTick); liveTick = null; } livePrev = null; liveLanes.clear(); liveEl = null; return; }
+    if (!liveEl) {
+      liveEl = document.createElement('div');
+      liveEl.className = 'card live';
+      liveEl.innerHTML = '<div class="live-head"><span class="ic">🎲</span><span class="ttl"></span><span class="meta cnt"></span></div><div class="bar"><i></i></div><div class="lanes"></div><div class="meta more"></div><div class="mine"></div>';
+    }
+    slot.replaceWith(liveEl);
+    if (!liveTick) liveTick = setInterval(updateLive, 3000); // 끊김 확인
+    updateLive();
+  }
+  function updateLive() {
+    if (!liveEl || !liveEl.isConnected) return;
+    const L = liveData(), prev = livePrev;
+    const me = st.roster.find((e) => e.id === st.member?.rosterItemId);
+    const myName = me?.name || null;
+    const stale = Date.now() - (st.liveAt || 0) > LIVE_STALE_MS;
+    liveEl.classList.toggle('showdown', L.showdown && !stale);
+    if (stale) {
+      liveEl.querySelector('.ttl').textContent = '진행 상황을 받지 못하고 있어요';
+      liveEl.querySelector('.ic').textContent = '📡';
+      liveEl.querySelector('.cnt').textContent = '';
+      liveEl.querySelector('.mine').textContent = '호스트 앱이 꺼졌거나 연결이 끊겼을 수 있어요';
+      return;
+    }
+    liveEl.querySelector('.ic').textContent = L.showdown ? '🔥' : '🎲';
+    liveEl.querySelector('.ttl').textContent = L.showdown ? `막판 접전!  ${L.lanes[0]} vs ${L.lanes[1]}` : '진행 중';
+    liveEl.querySelector('.cnt').textContent = `남은 구슬 ${L.remaining} / ${L.total}`;
+    liveEl.querySelector('.bar i').style.width = `${L.total ? (L.total - L.remaining) / L.total * 100 : 0}%`;
+    if (L.showdown) {
+      const gap = Math.abs(L.pos[L.lanes[0]] - L.pos[L.lanes[1]]);
+      const tension = Math.max(0, Math.min(1, 1 - gap / 30));
+      liveEl.style.setProperty('--beat', `${Math.round(1100 - 650 * tension)}ms`);
+    }
+    // 사람이 많으면 꼴찌 쪽 6명 + 나
+    let shown = L.lanes, hidden = 0;
+    if (L.lanes.length > 8) {
+      const tail = L.lanes.slice(-6);
+      shown = [...(myName && L.left[myName] && !tail.includes(myName) ? [myName] : []), ...tail];
+      hidden = L.lanes.length - shown.length;
+    }
+    liveEl.querySelector('.more').textContent = hidden ? `앞선 ${hidden}명은 접어 두었어요` : '';
+    const box = liveEl.querySelector('.lanes');
+    // 다 들어온 사람: "✅ 탈출!" 후 빠진다
+    let ghosts = 0;
+    for (const [name, el] of liveLanes) {
+      if (L.left[name]) continue;
+      if (!el.classList.contains('gone')) {
+        el.classList.add('gone'); el.classList.remove('last', 'pass');
+        el.querySelector('small').textContent = '✅ 탈출!';
+        setTimeout(() => { el.remove(); if (liveLanes.get(name) === el) liveLanes.delete(name); }, 1400);
+      }
+      const y = (shown.length + ghosts++) * LANE_H;
+      el.style.setProperty('--y', `${y}px`); el.style.transform = `translateY(${y}px)`;
+    }
+    shown.forEach((name, i) => {
+      let el = liveLanes.get(name);
+      if (!el || el.classList.contains('gone')) {
+        el = document.createElement('div');
+        el.className = 'lane';
+        el.innerHTML = `<div class="who"><b></b><small></small></div><div class="track"><span class="fill"></span><span class="flag">🏁</span></div>`;
+        el.querySelector('b').textContent = name;
+        el.style.transform = `translateY(${i * LANE_H}px)`;
+        box.appendChild(el); liveLanes.set(name, el);
+      }
+      const item = st.roster.find((e) => e.name === name);
+      const av = el.querySelector('.avatar'), html = avatar(name, item && item.memberUid ? item.photoUrl : null);
+      if (!av || av.dataset.src !== html) { if (av) av.remove(); el.querySelector('.track').insertAdjacentHTML('beforeend', html); el.querySelector('.track .avatar').dataset.src = html; }
+      const isLast = name === L.last && L.lanes.length > 1;
+      const passed = prev && prev.left[name] > L.left[name] ? prev.left[name] - L.left[name] : 0;
+      el.classList.toggle('me', name === myName);
+      el.classList.toggle('last', isLast);
+      el.style.setProperty('--p', L.pos[name]);
+      el.style.transform = `translateY(${i * LANE_H}px)`;
+      const small = el.querySelector('small');
+      if (passed) {
+        el.classList.add('pass'); small.textContent = `+${passed} 통과`;
+        clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('pass'); updateLive(); }, 1400);
+      } else if (!el.classList.contains('pass')) {
+        small.textContent = isLast ? '지금 꼴찌 🔥' : `구슬 ${L.left[name]}`;
+      }
+    });
+    box.style.height = `${(shown.length + ghosts) * LANE_H}px`;
+    // 내가 꼴찌가 되면 카드가 흔들린다
+    if (prev && L.last !== prev.last && L.last && L.last === myName) {
+      liveEl.classList.remove('shake'); void liveEl.offsetWidth; liveEl.classList.add('shake');
+    }
+    let mine = '';
+    if (myName) {
+      if (L.left[myName]) mine = L.last === myName && L.lanes.length > 1 ? `내 구슬: ${L.left[myName]}개 남음 · 지금 꼴찌예요 😱` : `내 구슬: ${L.left[myName]}개 남음`;
+      else if (me && me.enabled && !me.exempt) mine = '✅ 내 구슬 모두 통과, 꼴찌 걱정 끝!';
+      else mine = '이번 판은 불참이에요';
+    }
+    liveEl.querySelector('.mine').textContent = mine;
+    livePrev = L;
   }
 
   // 당첨 팝업(최신 결과 하나만)
@@ -431,7 +577,14 @@
     const onErr = (e) => { st.error = e.code === 'permission-denied' ? '이 세션에 접근할 수 없어요. 다시 참가해 주세요.' : `연결 오류: ${e.message}`; st.screen = 'error'; render(); };
     st.unsub.push(db.doc(`sessions/${st.code}`).onSnapshot((s) => {
       const prev = st.seenRoundId;
+      const wasOn = liveOn();
+      const prevKey = st.sessionKey;
       st.session = s.data() || null; st.missing = !s.exists; st.sessionLoaded = true;
+      st.liveAt = Date.now();
+      const { live, ...rest } = st.session || {};
+      st.sessionKey = JSON.stringify(rest);
+      // 진행 상황만 바뀌었으면 카드만 갱신(화면 전체를 다시 그리면 애니메이션이 끊긴다)
+      if (st.screen === 'main' && prevKey === st.sessionKey && wasOn === liveOn()) { updateLive(); return; }
       const r = st.session?.lastResult;
       const rid = r?.roundId || null;
       if (prev !== undefined && rid && rid !== prev) setTimeout(() => showResult(r), 0);
