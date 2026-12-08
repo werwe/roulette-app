@@ -1,11 +1,12 @@
 {
   "versionName": "1.0.0",
-  "build": 11,
-  "tag": "v0.10",
+  "build": 12,
+  "tag": "v0.11",
   "publishedAt": "2026-12-08",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "당첨 팝업에 폭죽",
-    "팝업이 내 이름 기준: 내가 걸리면 '내가 당첨', 다른 사람이면 '이번 당첨'"
+    "세션 화면에 게임 진행 상황(레인 경주)",
+    "사람마다 꼴찌 구슬 진행률, 추월·통과·탈출·막판 접전 표시",
+    "호스트 폰도 이 버전이어야 진행 상황이 보내져요"
   ]
 }
