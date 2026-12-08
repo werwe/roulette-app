@@ -250,7 +250,12 @@ class _RoulettePageState extends State<RoulettePage> {
     }
     await showDialog<void>(
       context: context,
-      builder: (_) => WinnerDialog(outcome: outcome),
+      builder: (_) => WinnerDialog(
+        outcome: outcome,
+        // 호스트도 내 계정과 연결된 이름(예: app03)이 있으면 그 기준으로:
+        // 내가 걸리면 축하, 다른 사람이면 결과 안내. 내 이름이 없으면 누가 걸렸든 축하.
+        isMe: _myName == null ? null : _myName == outcome.winnerName,
+      ),
     );
     // 면제권을 쓴 사람을 다시 넣는다. 팝업을 닫은 뒤에 해서 게임 결과 화면을 지키지 않는다.
     _syncToWeb();
@@ -396,6 +401,13 @@ class _RoulettePageState extends State<RoulettePage> {
           ..count = count;
       }
     });
+  }
+
+  /// 로그인한 내 계정과 연결된 명단 이름(없으면 null).
+  String? get _myName {
+    final uid = Auth.user?.uid;
+    if (uid == null) return null;
+    return _items.where((e) => e.memberUid == uid).firstOrNull?.name;
   }
 
   bool _askedSelf = false;
