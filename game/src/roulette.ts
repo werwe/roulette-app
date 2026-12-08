@@ -290,10 +290,16 @@ export class Roulette extends EventTarget {
     if (!this._isRunning) return;
     const { start, end } = this._winnerRange;
 
-    // 남은 구슬이 1개면 그 등수는 골인하지 않아도 확정된다. 2개 이상 남았다면 그들 사이의
-    // 순위는 물리로만 정해지므로 예측하지 않는다 (당첨 범위 안에서도 순위는 의미를 가진다)
-    const early = this._winners.length > 0 && this._marbles.length === 1;
-    const ranked = early ? [...this._winners, this._marbles[0]] : this._winners;
+    // 남은 구슬이 모두 같은 이름이면(1개 남은 경우 포함) 남은 등수는 전부 그 이름이므로
+    // 골인을 기다리지 않고 확정한다. 예: 꼴찌 뽑기에서 두 명이 남았다가 한 명의 구슬이 다 들어오면
+    // 다른 사람 구슬이 여러 개 남아 있어도 그 사람이 꼴찌다.
+    // 이름이 둘 이상 남았다면 그들 사이의 순위는 물리로만 정해지므로 예측하지 않는다.
+    const remainingName = this._marbles[0]?.name;
+    const early =
+      this._winners.length > 0 &&
+      this._marbles.length > 0 &&
+      this._marbles.every((m) => m.name === remainingName);
+    const ranked = early ? [...this._winners, ...this._marbles] : this._winners;
     if (ranked.length <= end) return;
 
     if (early && this._isWinningRank(this._winners.length)) {

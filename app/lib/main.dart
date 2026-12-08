@@ -287,7 +287,10 @@ class _RoulettePageState extends State<RoulettePage> {
         try {
           var res = r && r._result;
           if (res && res.length) winner = res[0].name;
-          order = ((r && r._winners) || []).map(function(m){ return m.name; });
+          // 승부가 미리 정해지면(남은 구슬이 모두 같은 이름) 아직 남은 구슬도 순서 끝에 붙인다.
+          var done = (r && r._winners) || [];
+          var left = ((r && r._marbles) || []).filter(function(m){ return done.indexOf(m) < 0; });
+          order = done.concat(left).map(function(m){ return m.name; });
         } catch (e) {}
         RouletteBridge.postMessage(JSON.stringify({ state: 'idle', winner: winner, order: order }));
       }, 300);
