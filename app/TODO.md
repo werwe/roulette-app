@@ -110,7 +110,8 @@ sessions/{code}/rounds/{id}     at, winnerName, participants, exempted, finishOr
   - 앱에서 감지할 경우, 결과를 낸 뒤에도 게임 화면은 계속 진행되므로 그 동안 명단 텍스트 박스를 건드리지 않게 막아야 한다(지금은 `_round` 로만 막음 → `_running` 도 확인).
 
 ### 4-2. 세션 화면에 진행 상황
-- [ ] 참가자 화면(앱·웹)에서 게임이 도는 동안 진행 상황을 본다.
+- [x] 참가자 화면(앱·웹)에서 게임이 도는 동안 진행 상황을 본다.
+- 구현(2026-12-08): `lib/live.dart`(LiveProgress 레인 순서·꼴찌·막판 접전, LiveReporter 1초 묶기·5초 갱신), `lib/live_card.dart`(앱 카드), `hosting/join.html`(웹 카드). 호스트는 `_watchGameState` 에서 0.5초마다 보고.
 
 **화면: 레인 경주** (참가자 앱 `participant_page.dart`, 웹 `join.html` 의 '최근 당첨' 카드 자리)
 - 진행 중에만 보이는 카드. 끝나면 사라지고 결과 팝업과 '최근 당첨' 카드로 돌아간다.
@@ -134,7 +135,6 @@ sessions/{code}/rounds/{id}     at, winnerName, participants, exempted, finishOr
 ```
 sessions/{code}.live = {
   running: bool,          // 게임 진행 중
-  roundStartedAt: ts,     // 이번 판 시작 시각(판 구분)
   total: int,             // 이번 판 전체 구슬 수
   remaining: int,         // 아직 안 들어온 구슬 수
   left: { 이름: 남은 구슬 수, ... },   // 남은 구슬이 1개 이상인 사람만

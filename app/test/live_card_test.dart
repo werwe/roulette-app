@@ -1,0 +1,75 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marble_roulette_app/live.dart';
+import 'package:marble_roulette_app/live_card.dart';
+import 'package:marble_roulette_app/roster.dart';
+import 'package:material_ui/material_ui.dart';
+
+LiveProgress live(
+  Map<String, int> left,
+  Map<String, int> pos, {
+  int total = 8,
+}) => LiveProgress.fromJson({
+  'running': true,
+  'total': total,
+  'left': left,
+  'pos': pos,
+});
+
+final roster = [
+  RosterItem(id: '1', name: 'j', count: 3),
+  RosterItem(id: '2', name: 'werwe', count: 3),
+  RosterItem(id: '3', name: 'app03', count: 2),
+];
+
+Widget card(LiveProgress l, {bool stale = false}) => MaterialApp(
+  home: Scaffold(
+    body: SingleChildScrollView(
+      child: LiveCard(live: l, roster: roster, myName: 'werwe', stale: stale),
+    ),
+  ),
+);
+
+void main() {
+  testWidgets('진행 중: 남은 구슬, 지금 꼴찌, 내 구슬', (t) async {
+    await t.pumpWidget(
+      card(
+        live(
+          {'j': 2, 'werwe': 1, 'app03': 2},
+          {'j': 70, 'werwe': 50, 'app03': 30},
+        ),
+      ),
+    );
+    expect(find.text('진행 중'), findsOneWidget);
+    expect(find.text('남은 구슬 5 / 8'), findsOneWidget);
+    expect(find.text('지금 꼴찌 🔥'), findsOneWidget);
+    expect(find.text('내 구슬: 1개 남음'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('구슬이 들어오면 +1 통과, 다 들어오면 탈출, 두 명이면 막판 접전', (t) async {
+    await t.pumpWidget(
+      card(
+        live(
+          {'j': 2, 'werwe': 1, 'app03': 2},
+          {'j': 70, 'werwe': 50, 'app03': 30},
+        ),
+      ),
+    );
+    await t.pumpWidget(
+      card(live({'j': 1, 'app03': 2}, {'j': 72, 'app03': 70})),
+    );
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('+1 통과'), findsOneWidget);
+    expect(find.text('✅ 탈출!'), findsOneWidget);
+    expect(find.textContaining('막판 접전!'), findsOneWidget);
+    expect(find.text('✅ 내 구슬 모두 통과, 꼴찌 걱정 끝!'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    expect(find.text('✅ 탈출!'), findsNothing);
+    await t.pumpWidget(const SizedBox()); // 맥박 애니메이션 정리
+  });
+
+  testWidgets('소식이 끊기면 안내', (t) async {
+    await t.pumpWidget(card(live({'j': 1}, {'j': 10}), stale: true));
+    expect(find.text('진행 상황을 받지 못하고 있어요'), findsOneWidget);
+  });
+}

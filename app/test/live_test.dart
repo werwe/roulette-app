@@ -1,0 +1,103 @@
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marble_roulette_app/live.dart';
+
+LiveProgress p(Map<String, int> left, Map<String, int> pos, {int total = 10}) =>
+    LiveProgress.fromJson({
+      'running': true,
+      'total': total,
+      'left': left,
+      'pos': pos,
+    });
+
+void main() {
+  group('LiveProgress', () {
+    test('앞선 사람이 위, 꼴찌가 아래', () {
+      final l = p(
+        {'j': 2, 'werwe': 1, 'app03': 3},
+        {'j': 80, 'werwe': 95, 'app03': 40},
+      );
+      expect(l.lanes, ['werwe', 'j', 'app03']);
+      expect(l.last, 'app03');
+      expect(l.remaining, 6);
+      expect(l.done, closeTo(0.4, 1e-9));
+    });
+
+    test('진행률이 같으면 남은 구슬이 많은 쪽이 더 뒤', () {
+      final l = p({'a': 1, 'b': 3}, {'a': 50, 'b': 50});
+      expect(l.last, 'b');
+    });
+
+    test('막판 접전: 두 명, 차이가 작을수록 긴장도 높음', () {
+      expect(p({'a': 1, 'b': 1}, {'a': 60, 'b': 58}).showdown, isTrue);
+      expect(p({'a': 1, 'b': 1}, {'a': 60, 'b': 58}).tension, greaterThan(0.9));
+      expect(p({'a': 1, 'b': 1}, {'a': 90, 'b': 40}).tension, 0);
+      expect(
+        p({'a': 1, 'b': 1, 'c': 1}, {'a': 1, 'b': 1, 'c': 1}).showdown,
+        isFalse,
+      );
+    });
+
+    test('남은 구슬이 없는 사람은 빼고, 진행률은 0~100', () {
+      final l = LiveProgress.fromJson({
+        'running': true,
+        'total': 5,
+        'left': {'a': 0, 'b': 2},
+        'pos': {'a': 100, 'b': 140},
+      });
+      expect(l.left.keys, ['b']);
+      expect(l.pos['b'], 100);
+    });
+
+    test('사람이 많으면 꼴찌 쪽 6명 + 나', () {
+      final left = {for (var i = 0; i < 10; i++) 'n$i': 1};
+      final pos = {for (var i = 0; i < 10; i++) 'n$i': 100 - i * 5};
+      final v = p(left, pos).visibleLanes(me: 'n0');
+      expect(v.shown, ['n0', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9']);
+      expect(v.hidden, 3);
+    });
+
+    test('live 가 없거나 이상하면 idle', () {
+      expect(LiveProgress.fromJson(null).running, isFalse);
+      expect(LiveProgress.fromJson({'running': false}).left, isEmpty);
+    });
+  });
+
+  group('LiveReporter', () {
+    test('1초에 1번 이하로 쓰고, 묶인 마지막 값은 반드시 쓴다', () {
+      fakeAsync((async) {
+        final writes = <Map<String, dynamic>>[];
+        final r = LiveReporter((live) async => writes.add(live));
+        r.report(p({'a': 3}, {'a': 10}));
+        expect(writes, hasLength(1)); // 첫 보고는 바로
+        r.report(p({'a': 2}, {'a': 20}));
+        r.report(p({'a': 1}, {'a': 30}));
+        expect(writes, hasLength(1));
+        async.elapse(const Duration(seconds: 1));
+        expect(writes, hasLength(2));
+        expect(writes.last['left'], {'a': 1}); // 마지막 값
+        r.stop();
+      });
+    });
+
+    test('바뀐 게 없어도 5초마다 쓰고, stop(write) 하면 running:false', () {
+      fakeAsync((async) {
+        final writes = <Map<String, dynamic>>[];
+        final r = LiveReporter((live) async => writes.add(live));
+        r.report(p({'a': 3}, {'a': 10}));
+        async.elapse(const Duration(seconds: 11));
+        expect(writes.length, 3); // 0초, 5초, 10초
+        r.stop(write: true);
+        expect(writes.last['running'], isFalse);
+        async.elapse(const Duration(seconds: 10));
+        expect(writes.length, 4); // 멈춘 뒤에는 쓰지 않음
+      });
+    });
+
+    test('보고한 적 없으면 stop(write) 해도 쓰지 않음', () {
+      final writes = <Map<String, dynamic>>[];
+      LiveReporter((live) async => writes.add(live)).stop(write: true);
+      expect(writes, isEmpty);
+    });
+  });
+}
