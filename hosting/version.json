@@ -1,10 +1,11 @@
 {
   "versionName": "1.0.0",
-  "build": 10,
-  "tag": "v0.9",
+  "build": 11,
+  "tag": "v0.10",
   "publishedAt": "2026-12-08",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "결과 미리 내기: 남은 구슬이 모두 같은 이름이면 다 들어오기 전에 바로 결과가 나와요"
+    "당첨 팝업에 폭죽",
+    "팝업이 내 이름 기준: 내가 걸리면 '내가 당첨', 다른 사람이면 '이번 당첨'"
   ]
 }
