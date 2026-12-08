@@ -21,7 +21,7 @@ class LiveProgress {
   final bool running;
   final int total;
   final Map<String, int> left;
-  final Map<String, int> pos;
+  final Map<String, double> pos;
 
   static const idle = LiveProgress(running: false, total: 0, left: {}, pos: {});
 
@@ -39,12 +39,17 @@ class LiveProgress {
           }
         : <String, int>{};
     final left = ints(raw['left'])..removeWhere((_, v) => v <= 0);
-    final pos = ints(raw['pos']);
+    final rawPos = raw['pos'];
+    final pos = <String, double>{
+      if (rawPos is Map)
+        for (final e in rawPos.entries)
+          if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+    };
     return LiveProgress(
       running: raw['running'] == true,
       total: (raw['total'] as num?)?.toInt() ?? 0,
       left: left,
-      pos: {for (final n in left.keys) n: (pos[n] ?? 0).clamp(0, 100)},
+      pos: {for (final n in left.keys) n: (pos[n] ?? 0).clamp(0.0, 100.0)},
     );
   }
 

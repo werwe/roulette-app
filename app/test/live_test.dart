@@ -2,7 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marble_roulette_app/live.dart';
 
-LiveProgress p(Map<String, int> left, Map<String, int> pos, {int total = 10}) =>
+LiveProgress p(Map<String, int> left, Map<String, num> pos, {int total = 10}) =>
     LiveProgress.fromJson({
       'running': true,
       'total': total,
@@ -47,6 +47,18 @@ void main() {
       });
       expect(l.left.keys, ['b']);
       expect(l.pos['b'], 100);
+    });
+
+    test('소수 진행률은 그대로 두어 막판 작은 차이도 순서와 위치에 남는다', () {
+      final l = LiveProgress.fromJson({
+        'running': true,
+        'total': 6,
+        'left': {'a': 1, 'b': 1},
+        'pos': {'a': 77.1, 'b': 79.7},
+      });
+      expect(l.pos['a'], 77.1);
+      expect(l.lanes, ['b', 'a']);
+      expect(l.tension, closeTo(1 - 2.6 / 30, 1e-9));
     });
 
     test('사람이 많으면 꼴찌 쪽 6명 + 나', () {

@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 LiveProgress live(
   Map<String, int> left,
-  Map<String, int> pos, {
+  Map<String, num> pos, {
   int total = 8,
 }) => LiveProgress.fromJson({
   'running': true,
