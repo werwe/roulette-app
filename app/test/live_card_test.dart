@@ -132,6 +132,12 @@ void main() {
     expect(fade(1), 0); // 들어간 구슬은 사라지는 중
     expect(fade(0), 1);
     await t.pump(const Duration(seconds: 2));
+    // 사라지는 자리는 레인 줄의 끝(깃발 바로 앞)
+    final dot = find.byWidgetPredicate(
+      (w) => w is Container && w.constraints?.maxWidth == 9,
+    );
+    final flag = find.text('🏁').first;
+    expect(t.getCenter(dot.at(1)).dx, closeTo(t.getRect(flag).right - 18, 1));
   });
 
   testWidgets('진행 중: 남은 구슬, 지금 꼴찌, 내 구슬', (t) async {

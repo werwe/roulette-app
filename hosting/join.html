@@ -123,7 +123,7 @@
     .live .zoom:empty { display: none; }
     .lane .dot { position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%;
       box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); transition: left .9s ease-out, opacity .9s ease; }
-    .lane .dot.gone { opacity: 0; transition: left .9s ease-out, opacity .9s ease .9s; } /* 결승선까지 달려간 뒤 사라짐 */
+    .lane .dot.gone { opacity: 0; left: calc(100% - 22.5px); transition: left .9s ease-out, opacity .9s ease .9s; } /* 결승선까지 달려간 뒤 사라짐 */
     .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; }
     .lane .avatar { position: absolute; top: 1px; width: 28px; height: 28px; font-size: 12px;
       left: calc((100% - 46px) * var(--p) / 100); transition: left .9s ease-out; }

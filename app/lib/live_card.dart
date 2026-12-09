@@ -393,7 +393,10 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                         key: ValueKey('dot$i'),
                         duration: _move,
                         curve: Curves.easeOutCubic,
-                        left: track * p / 100 + (size - _dot) / 2,
+                        // 들어간 구슬(100)은 레인 줄의 끝(깃발 앞)까지 간다.
+                        left: p >= 100
+                            ? c.maxWidth - 18 - _dot / 2
+                            : track * p / 100 + (size - _dot) / 2,
                         // 결승에 들어간 구슬: 결승선까지 달려간 다음 서서히 사라진다.
                         child: AnimatedOpacity(
                           opacity: p >= 100 ? 0 : 1,
