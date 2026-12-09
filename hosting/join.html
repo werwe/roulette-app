@@ -437,15 +437,17 @@
       const tension = Math.max(0, Math.min(1, 1 - gap / 30));
       liveEl.style.setProperty('--beat', `${Math.round(1100 - 650 * tension)}ms`);
     }
-    // 사람이 많으면 꼴찌 쪽 6명 + 나
+    // 사람이 많으면 시상대(1~3등)는 늘 남기고, 남은 사람 중 꼴찌 쪽 6명 + 나
     const all = [...L.finished, ...L.lanes]; // 다 들어간 사람(순위순)이 맨 위
     let shown = all, hidden = 0;
     if (all.length > 8) {
-      const tail = all.slice(-6);
-      shown = [...(myName && all.includes(myName) && !tail.includes(myName) ? [myName] : []), ...tail];
+      const top = L.finished.slice(0, 3);
+      const tail = L.lanes.slice(-6);
+      const meRow = myName && all.includes(myName) && !top.includes(myName) && !tail.includes(myName) ? [myName] : [];
+      shown = [...top, ...meRow, ...tail];
       hidden = all.length - shown.length;
     }
-    liveEl.querySelector('.more').textContent = hidden ? `앞선 ${hidden}명은 접어 두었어요` : '';
+    liveEl.querySelector('.more').textContent = hidden ? `${hidden}명은 접어 두었어요` : '';
     const box = liveEl.querySelector('.lanes');
     // 순위를 안 보내는 예전 호스트에서 다 들어온 사람: "✅ 탈출!" 후 빠진다. 접힌 줄은 그냥 뺀다.
     let ghosts = 0;

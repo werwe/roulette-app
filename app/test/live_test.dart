@@ -136,6 +136,29 @@ void main() {
       expect(v.hidden, 3);
     });
 
+    test('사람이 많아도 1~3등 줄은 접지 않는다', () {
+      final left = {for (var i = 0; i < 8; i++) 'n$i': 1};
+      final pos = {for (var i = 0; i < 8; i++) 'n$i': 90 - i * 5};
+      final v = LiveProgress.fromJson({
+        'left': left,
+        'pos': pos,
+        'done': ['w1', 'w2', 'w3', 'w4'],
+      }).visibleLanes(me: 'w4');
+      expect(v.shown, [
+        'w1',
+        'w2',
+        'w3',
+        'w4',
+        'n2',
+        'n3',
+        'n4',
+        'n5',
+        'n6',
+        'n7',
+      ]);
+      expect(v.hidden, 2);
+    });
+
     test('live 가 없거나 이상하면 idle', () {
       expect(LiveProgress.fromJson(null).running, isFalse);
       expect(LiveProgress.fromJson({'running': false}).left, isEmpty);

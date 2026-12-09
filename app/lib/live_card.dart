@@ -264,7 +264,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '앞선 ${view.hidden}명은 접어 두었어요',
+                  '${view.hidden}명은 접어 두었어요',
                   style: theme.textTheme.bodySmall,
                 ),
               ),

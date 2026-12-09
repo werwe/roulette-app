@@ -139,17 +139,26 @@ class LiveProgress {
     return (1 - gap / 30).clamp(0.0, 1.0);
   }
 
-  /// 보여 줄 레인(사람이 많으면 꼴찌 쪽 [keep]명과 나만). 나머지 수는 hidden.
+  /// 보여 줄 레인. 사람이 많으면 시상대(1~[podium]등)는 늘 남기고,
+  /// 아직 남은 사람 중 꼴찌 쪽 [keep]명과 나를 보여 준다. 나머지 수는 hidden.
   ({List<String> shown, int hidden}) visibleLanes({
     String? me,
     int max = 8,
     int keep = 6,
+    int podium = 3,
   }) {
     final all = [...finished, ...lanes]; // 다 들어간 사람(순위순)이 맨 위
     if (all.length <= max) return (shown: all, hidden: 0);
-    final tail = all.sublist(all.length - keep);
+    final top = finished.take(podium).toList();
+    final ls = lanes;
+    final tail = ls.sublist(ls.length > keep ? ls.length - keep : 0);
     final shown = [
-      if (me != null && all.contains(me) && !tail.contains(me)) me,
+      ...top,
+      if (me != null &&
+          all.contains(me) &&
+          !top.contains(me) &&
+          !tail.contains(me))
+        me,
       ...tail,
     ];
     return (shown: shown, hidden: all.length - shown.length);
