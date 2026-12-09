@@ -342,8 +342,8 @@ class _RoulettePageState extends State<RoulettePage> {
         left[m.name] = (left[m.name] || 0) + 1;
         var p = Math.round(clamp100((base[i] - viewLo) / (100 - viewLo) * 100) * 10) / 10;
         pos[m.name] = pos[m.name] === undefined ? p : Math.min(pos[m.name], p);
-        // 구슬 하나하나(레인에 작은 점으로). 자주 바뀌지 않게 정수로.
-        (dots[m.name] = dots[m.name] || []).push(Math.round(p));
+        // 구슬 하나하나(레인에 작은 점으로). 자주 바뀌지 않게 정수로. 100 은 결승에 들어간 구슬만 쓴다.
+        (dots[m.name] = dots[m.name] || []).push(Math.min(99, Math.round(p)));
       }
       // 결승에 들어간 구슬: 아직 남은 구슬이 있는 사람은 그 구슬을 결승선(100)에 둔 점으로 보여 주고,
       // 구슬이 다 들어간 사람은 들어간 순서대로 done 에 넣는다(1등, 2등 …). 레인에서 빼지 않고 결승선에 세워 둔다.
@@ -355,7 +355,8 @@ class _RoulettePageState extends State<RoulettePage> {
         seen[wn] = (seen[wn] || 0) + 1;
         if (!left[wn] && seen[wn] === arrived[wn]) done.push(wn);
       }
-      for (var k in dots) for (var a = 0; a < (arrived[k] || 0); a++) dots[k].push(100);
+      // 들어간 구슬은 결승선(100) 점으로: 참가 화면에서 결승선까지 달려간 뒤 사라진다. 다 들어간 사람 것도 보낸다.
+      for (var k in arrived) for (var a = 0; a < arrived[k]; a++) (dots[k] = dots[k] || []).push(100);
       for (var k in dots) dots[k].sort(function(a, b){ return a - b; });
       var msg = JSON.stringify({ state: 'progress', total: marbles.length + winners.length, left: left, pos: pos, dots: dots, done: done, view: viewLo });
       if (msg === lastProgress) return;

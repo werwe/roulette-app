@@ -72,6 +72,23 @@ void main() {
       );
     });
 
+    test('다 들어간 사람의 구슬(결승선 100)도 받는다', () {
+      final l = LiveProgress.fromJson({
+        'left': {'a': 1},
+        'pos': {'a': 40},
+        'dots': {
+          'a': [40, 100],
+          'w': [100, 100],
+          'x': [100],
+        },
+        'done': ['w'],
+      });
+      expect(l.dots, {
+        'a': [40, 100],
+        'w': [100, 100],
+      });
+    });
+
     test('구슬이 다 들어간 사람(done)은 순서대로 순위, 레인 맨 위', () {
       final l = LiveProgress.fromJson({
         'running': true,

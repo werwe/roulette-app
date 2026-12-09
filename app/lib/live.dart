@@ -66,10 +66,15 @@ class LiveProgress {
         for (final e in rawPos.entries)
           if (e.value is num) '${e.key}': (e.value as num).toDouble(),
     };
+    final finished = [
+      if (raw['done'] case final List list)
+        for (final n in list.whereType<String>().toSet())
+          if (!left.containsKey(n)) n,
+    ];
     final rawDots = raw['dots'];
     final dots = <String, List<double>>{};
     if (rawDots is Map) {
-      for (final n in left.keys) {
+      for (final n in [...left.keys, ...finished]) {
         final list = rawDots[n];
         if (list is! List) continue;
         dots[n] = [
@@ -84,11 +89,7 @@ class LiveProgress {
       left: left,
       pos: {for (final n in left.keys) n: _clamp100(pos[n])},
       dots: dots,
-      finished: [
-        if (raw['done'] case final List list)
-          for (final n in list.whereType<String>().toSet())
-            if (!left.containsKey(n)) n,
-      ],
+      finished: finished,
       view: switch (raw['view']) {
         final num v when v.isFinite && v > 0 && v < 100 => v.toDouble(),
         _ => 0,

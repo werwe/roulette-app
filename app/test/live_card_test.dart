@@ -103,6 +103,37 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('결승에 들어간 작은 구슬은 결승선까지 간 뒤 사라진다', (t) async {
+    LiveProgress at(List<num> a) => LiveProgress.fromJson({
+      'running': true,
+      'total': 3,
+      'left': {'a': a.where((v) => v < 100).length, 'b': 1},
+      'pos': {'a': 40, 'b': 20},
+      'dots': {
+        'a': a,
+        'b': [20],
+      },
+    });
+    double fade(int i) => t
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byWidgetPredicate(
+                  (w) => w is Container && w.constraints?.maxWidth == 9,
+                ),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .at(i),
+        )
+        .opacity;
+    await t.pumpWidget(card(at([40, 90])));
+    expect(fade(1), 1);
+    await t.pumpWidget(card(at([40, 100])));
+    expect(fade(1), 0); // 들어간 구슬은 사라지는 중
+    expect(fade(0), 1);
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('진행 중: 남은 구슬, 지금 꼴찌, 내 구슬', (t) async {
     await t.pumpWidget(
       card(
