@@ -10,7 +10,9 @@ import 'widgets.dart';
 ///
 /// - 레인: 사람마다 한 줄, 아바타가 그 사람의 가장 뒤처진 구슬 진행률만큼 간다
 /// - 앞선 사람이 위, 꼴찌가 아래. 추월하면 줄이 미끄러지듯 바뀐다
-/// - 구슬이 들어오면 줄이 반짝 + "+1 통과", 다 들어오면 "✅ 탈출!" 후 빠진다
+/// - 구슬이 들어오면 줄이 반짝 + "+1 통과"(들어간 구슬은 결승선의 작은 구슬로 남는다)
+/// - 다 들어오면 아바타가 결승선까지 가고 "🏁 1등", "🏁 2등" … 으로 줄을 남겨 맨 위에 쌓는다
+///   (예전 호스트처럼 순위를 안 보내면 "✅ 탈출!" 후 빠진다)
 /// - 두 명만 남으면 "막판 접전", 차이가 작을수록 빠르게 맥박
 /// - 내가 꼴찌가 되면 카드가 살짝 흔들린다
 class LiveCard extends StatefulWidget {
@@ -74,7 +76,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
       final was = before.left[name]!;
       final left = now.left[name];
       if (left == null) {
-        _escaped[name] = id;
+        if (now.rankOf(name) == null) _escaped[name] = id;
       } else if (left < was) {
         _passed[name] = (was - left, id);
       }
@@ -277,9 +279,10 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   Widget _lane(ThemeData theme, String name) {
     final live = widget.live;
     final isMe = name == widget.myName;
-    final isLast = name == live.last && live.left.length > 1;
-    final pos = live.pos[name] ?? 0;
-    final passed = _passed[name];
+    final rank = live.rankOf(name); // 구슬이 다 들어간 사람
+    final isLast = rank == null && name == live.last && live.left.length > 1;
+    final pos = rank != null ? 100.0 : live.pos[name] ?? 0;
+    final passed = rank == null ? _passed[name] : null;
     final flashing = passed != null;
     final item = _item(name);
 
@@ -291,6 +294,8 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
         borderRadius: BorderRadius.circular(12),
         color: flashing
             ? _green.withValues(alpha: 0.18)
+            : rank != null
+            ? _green.withValues(alpha: 0.08)
             : isLast
             ? _red.withValues(alpha: 0.10)
             : Colors.transparent,
@@ -322,13 +327,18 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                       ),
                     ),
                     Text(
-                      flashing
+                      rank != null
+                          ? '🏁 $rank등'
+                          : flashing
                           ? '+${passed.$1} 통과'
                           : isLast
                           ? '지금 꼴찌 🔥'
                           : '구슬 ${live.left[name]}',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: flashing ? _green : (isLast ? _red : null),
+                        color: rank != null || flashing
+                            ? _green
+                            : (isLast ? _red : null),
+                        fontWeight: rank != null ? FontWeight.w800 : null,
                       ),
                     ),
                   ],
@@ -363,7 +373,11 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                         height: 3,
                         width: track * pos / 100,
                         decoration: BoxDecoration(
-                          color: isLast ? _red : theme.colorScheme.primary,
+                          color: rank != null
+                              ? _green
+                              : isLast
+                              ? _red
+                              : theme.colorScheme.primary,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -373,7 +387,8 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                       child: Text('🏁', style: TextStyle(fontSize: 14)),
                     ),
                     // 남은 구슬 하나하나(작은 구슬). 가장 뒤처진 구슬 위에는 아바타가 올라간다.
-                    for (final (i, p) in (live.dots[name] ?? const <double>[]).indexed)
+                    for (final (i, p)
+                        in (live.dots[name] ?? const <double>[]).indexed)
                       AnimatedPositioned(
                         key: ValueKey('dot$i'),
                         duration: _move,
@@ -458,6 +473,8 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
       text = widget.live.last == me && widget.live.left.length > 1
           ? '내 구슬: $left개 남음 · 지금 꼴찌예요 😱'
           : '내 구슬: $left개 남음';
+    } else if (widget.live.rankOf(me) case final rank?) {
+      text = '🏁 내 구슬 모두 통과 · $rank등! 꼴찌 걱정 끝';
     } else if (item != null && item.participating) {
       text = '✅ 내 구슬 모두 통과, 꼴찌 걱정 끝!';
     } else {

@@ -8,6 +8,7 @@ import 'dart:async';
 ///   left: {이름: 남은 구슬 수},   // 남은 구슬이 있는 사람만
 ///   pos:  {이름: 0~100},          // 그 사람의 가장 뒤처진 구슬 진행률
 ///   dots: {이름: [0~100, ...]},    // 그 사람의 남은 구슬 하나하나(작은 점), 오름차순
+///   done: [이름, ...],             // 구슬이 다 들어간 사람, 들어간 순서(1등, 2등 …)
 ///   view: 0 | 50 | 75 | 87.5,      // 확대 단계: 레인이 보여 주는 구간의 시작(%). 위치는 이미 그 구간 기준
 ///   roundStartedAt, updatedAt
 /// }
@@ -20,6 +21,7 @@ class LiveProgress {
     required this.pos,
     this.dots = const {},
     this.view = 0,
+    this.finished = const [],
   });
 
   final bool running;
@@ -32,6 +34,15 @@ class LiveProgress {
 
   /// 확대 단계: 레인이 보여 주는 진행 구간의 시작(0, 50, 75, 87.5). 0 이면 전체.
   final double view;
+
+  /// 구슬이 다 들어간 사람, 들어간 순서. 레인에서 빼지 않고 맨 위에 결승선 위치로 둔다.
+  final List<String> finished;
+
+  /// 구슬이 다 들어간 사람의 순위(1부터). 아니면 null.
+  int? rankOf(String name) {
+    final i = finished.indexOf(name);
+    return i < 0 ? null : i + 1;
+  }
 
   static const idle = LiveProgress(running: false, total: 0, left: {}, pos: {});
 
@@ -73,6 +84,11 @@ class LiveProgress {
       left: left,
       pos: {for (final n in left.keys) n: _clamp100(pos[n])},
       dots: dots,
+      finished: [
+        if (raw['done'] case final List list)
+          for (final n in list.whereType<String>().toSet())
+            if (!left.containsKey(n)) n,
+      ],
       view: switch (raw['view']) {
         final num v when v.isFinite && v > 0 && v < 100 => v.toDouble(),
         _ => 0,
@@ -93,6 +109,7 @@ class LiveProgress {
     'pos': pos,
     if (dots.isNotEmpty) 'dots': dots,
     if (view > 0) 'view': view,
+    if (finished.isNotEmpty) 'done': finished,
   };
 
   /// 레인 순서: 앞선 사람이 위, 꼴찌가 아래.
@@ -128,7 +145,7 @@ class LiveProgress {
     int max = 8,
     int keep = 6,
   }) {
-    final all = lanes;
+    final all = [...finished, ...lanes]; // 다 들어간 사람(순위순)이 맨 위
     if (all.length <= max) return (shown: all, hidden: 0);
     final tail = all.sublist(all.length - keep);
     final shown = [

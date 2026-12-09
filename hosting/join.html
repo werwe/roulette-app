@@ -113,6 +113,7 @@
     .lane .who b { display: block; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lane .who small { font-size: .72rem; color: var(--muted); }
     .lane.last .who small { color: #ff5c7a; } .lane.pass .who small { color: #6bffa8; }
+    .lane.fin { background: #6bffa814; } .lane.fin .who small { color: #6bffa8; font-weight: 800; } .lane.fin .fill { background: #6bffa8; }
     .lane .track { position: relative; flex: 1; height: 30px; }
     .lane .track::before { content: ''; position: absolute; left: 14px; right: 18px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--line); border-radius: 2px; }
     .lane .fill { position: absolute; left: 14px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent);
@@ -391,7 +392,9 @@
     }
     const names = Object.keys(left).sort((a, b) => pos[b] - pos[a] || left[a] - left[b] || a.localeCompare(b));
     const remaining = Object.values(left).reduce((a, b) => a + b, 0);
-    const view = Number(raw.view); return { running: raw.running === true, total: raw.total || 0, left, pos, dots, view: Number.isFinite(view) && view > 0 && view < 100 ? view : 0, lanes: names, remaining,
+    // 구슬이 다 들어간 사람(들어간 순서 = 1등, 2등 …). 레인에서 빼지 않고 맨 위에 둔다.
+    const finished = [...new Set((Array.isArray(raw.done) ? raw.done : []).filter((n) => typeof n === 'string' && !left[n]))];
+    const view = Number(raw.view); return { running: raw.running === true, total: raw.total || 0, left, pos, dots, finished, view: Number.isFinite(view) && view > 0 && view < 100 ? view : 0, lanes: names, remaining,
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
   function liveOn() { return st.session?.live?.running === true && st.session?.closed !== true; }
@@ -435,18 +438,22 @@
       liveEl.style.setProperty('--beat', `${Math.round(1100 - 650 * tension)}ms`);
     }
     // 사람이 많으면 꼴찌 쪽 6명 + 나
-    let shown = L.lanes, hidden = 0;
-    if (L.lanes.length > 8) {
-      const tail = L.lanes.slice(-6);
-      shown = [...(myName && L.left[myName] && !tail.includes(myName) ? [myName] : []), ...tail];
-      hidden = L.lanes.length - shown.length;
+    const all = [...L.finished, ...L.lanes]; // 다 들어간 사람(순위순)이 맨 위
+    let shown = all, hidden = 0;
+    if (all.length > 8) {
+      const tail = all.slice(-6);
+      shown = [...(myName && all.includes(myName) && !tail.includes(myName) ? [myName] : []), ...tail];
+      hidden = all.length - shown.length;
     }
     liveEl.querySelector('.more').textContent = hidden ? `앞선 ${hidden}명은 접어 두었어요` : '';
     const box = liveEl.querySelector('.lanes');
-    // 다 들어온 사람: "✅ 탈출!" 후 빠진다
+    // 순위를 안 보내는 예전 호스트에서 다 들어온 사람: "✅ 탈출!" 후 빠진다. 접힌 줄은 그냥 뺀다.
     let ghosts = 0;
     for (const [name, el] of liveLanes) {
-      if (L.left[name]) continue;
+      if (L.left[name] || L.finished.includes(name)) {
+        if (!shown.includes(name)) { el.remove(); liveLanes.delete(name); }
+        continue;
+      }
       if (!el.classList.contains('gone')) {
         el.classList.add('gone'); el.classList.remove('last', 'pass');
         el.querySelector('small').textContent = '✅ 탈출!';
@@ -468,11 +475,14 @@
       const item = st.roster.find((e) => e.name === name);
       const av = el.querySelector('.avatar'), html = avatar(name, item && item.memberUid ? item.photoUrl : null);
       if (!av || av.dataset.src !== html) { if (av) av.remove(); el.querySelector('.track').insertAdjacentHTML('beforeend', html); el.querySelector('.track .avatar').dataset.src = html; }
-      const isLast = name === L.last && L.lanes.length > 1;
-      const passed = prev && prev.left[name] > L.left[name] ? prev.left[name] - L.left[name] : 0;
+      const rank = L.finished.indexOf(name) + 1; // 0 이면 아직 남은 사람
+      const isLast = !rank && name === L.last && L.lanes.length > 1;
+      const passed = !rank && prev && prev.left[name] > L.left[name] ? prev.left[name] - L.left[name] : 0;
       el.classList.toggle('me', name === myName);
       el.classList.toggle('last', isLast);
-      el.style.setProperty('--p', L.pos[name]);
+      el.classList.toggle('fin', !!rank);
+      if (rank) el.classList.remove('pass');
+      el.style.setProperty('--p', rank ? 100 : L.pos[name]);
       // 남은 구슬 하나하나(작은 구슬). 가장 뒤처진 구슬 위에는 아바타가 올라간다.
       const track = el.querySelector('.track'), want = L.dots[name] || [];
       let dotEls = track.querySelectorAll('.dot');
@@ -484,7 +494,9 @@
       track.querySelectorAll('.dot').forEach((d, k) => d.style.setProperty('--p', want[k]));
       el.style.transform = `translateY(${i * LANE_H}px)`;
       const small = el.querySelector('small');
-      if (passed) {
+      if (rank) {
+        small.textContent = `🏁 ${rank}등`;
+      } else if (passed) {
         el.classList.add('pass'); small.textContent = `+${passed} 통과`;
         clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('pass'); updateLive(); }, 1400);
       } else if (!el.classList.contains('pass')) {
@@ -499,6 +511,7 @@
     let mine = '';
     if (myName) {
       if (L.left[myName]) mine = L.last === myName && L.lanes.length > 1 ? `내 구슬: ${L.left[myName]}개 남음 · 지금 꼴찌예요 😱` : `내 구슬: ${L.left[myName]}개 남음`;
+      else if (myName && L.finished.includes(myName)) mine = `🏁 내 구슬 모두 통과 · ${L.finished.indexOf(myName) + 1}등! 꼴찌 걱정 끝`;
       else if (me && me.enabled && !me.exempt) mine = '✅ 내 구슬 모두 통과, 꼴찌 걱정 끝!';
       else mine = '이번 판은 불참이에요';
     }

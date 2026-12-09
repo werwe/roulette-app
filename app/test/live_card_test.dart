@@ -30,6 +30,41 @@ Widget card(LiveProgress l, {bool stale = false}) => MaterialApp(
 );
 
 void main() {
+  testWidgets('다 들어간 사람은 줄을 남기고 1등, 2등', (t) async {
+    LiveProgress at(
+      Map<String, int> left,
+      Map<String, num> pos,
+      List<String> done,
+    ) => LiveProgress.fromJson({
+      'running': true,
+      'total': 8,
+      'left': left,
+      'pos': pos,
+      'done': done,
+    });
+    await t.pumpWidget(
+      card(
+        at(
+          {'j': 1, 'werwe': 2, 'app03': 2},
+          {'j': 90, 'werwe': 50, 'app03': 30},
+          [],
+        ),
+      ),
+    );
+    await t.pumpWidget(
+      card(at({'werwe': 2, 'app03': 2}, {'werwe': 55, 'app03': 35}, ['j'])),
+    );
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('🏁 1등'), findsOneWidget);
+    expect(find.text('✅ 탈출!'), findsNothing);
+    await t.pumpWidget(card(at({'app03': 2}, {'app03': 40}, ['j', 'werwe'])));
+    await t.pump(const Duration(seconds: 2));
+    expect(find.text('🏁 1등'), findsOneWidget);
+    expect(find.text('🏁 2등'), findsOneWidget);
+    expect(find.text('j'), findsOneWidget); // 줄이 그대로 남아 있다
+    expect(find.text('🏁 내 구슬 모두 통과 · 2등! 꼴찌 걱정 끝'), findsOneWidget);
+  });
+
   testWidgets('확대 단계면 확대 구간을 알려 준다', (t) async {
     LiveProgress at(num? view) => LiveProgress.fromJson({
       'running': true,

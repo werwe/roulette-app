@@ -345,8 +345,19 @@ class _RoulettePageState extends State<RoulettePage> {
         // 구슬 하나하나(레인에 작은 점으로). 자주 바뀌지 않게 정수로.
         (dots[m.name] = dots[m.name] || []).push(Math.round(p));
       }
+      // 결승에 들어간 구슬: 아직 남은 구슬이 있는 사람은 그 구슬을 결승선(100)에 둔 점으로 보여 주고,
+      // 구슬이 다 들어간 사람은 들어간 순서대로 done 에 넣는다(1등, 2등 …). 레인에서 빼지 않고 결승선에 세워 둔다.
+      var winners = r._winners || [], arrived = {}, done = [];
+      for (var w = 0; w < winners.length; w++) arrived[winners[w].name] = (arrived[winners[w].name] || 0) + 1;
+      var seen = {};
+      for (var w = 0; w < winners.length; w++) {
+        var wn = winners[w].name;
+        seen[wn] = (seen[wn] || 0) + 1;
+        if (!left[wn] && seen[wn] === arrived[wn]) done.push(wn);
+      }
+      for (var k in dots) for (var a = 0; a < (arrived[k] || 0); a++) dots[k].push(100);
       for (var k in dots) dots[k].sort(function(a, b){ return a - b; });
-      var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos, dots: dots, view: viewLo });
+      var msg = JSON.stringify({ state: 'progress', total: marbles.length + winners.length, left: left, pos: pos, dots: dots, done: done, view: viewLo });
       if (msg === lastProgress) return;
       lastProgress = msg;
       RouletteBridge.postMessage(msg);
