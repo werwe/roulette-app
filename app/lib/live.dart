@@ -49,9 +49,13 @@ class LiveProgress {
       running: raw['running'] == true,
       total: (raw['total'] as num?)?.toInt() ?? 0,
       left: left,
-      pos: {for (final n in left.keys) n: (pos[n] ?? 0).clamp(0.0, 100.0)},
+      pos: {for (final n in left.keys) n: _clamp100(pos[n])},
     );
   }
+
+  /// 레인 직선(0~100) 밖이나 계산 안 되는 값(NaN, 무한대)이 와도 레인 안에 둔다.
+  static double _clamp100(double? v) =>
+      v == null || !v.isFinite ? 0 : v.clamp(0.0, 100.0);
 
   /// 게임에서 온 진행 보고({total, left, pos})를 서버에 쓸 값으로.
   Map<String, dynamic> toJson() => {

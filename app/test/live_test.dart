@@ -49,6 +49,16 @@ void main() {
       expect(l.pos['b'], 100);
     });
 
+    test('범위 밖이나 계산 안 되는 진행률도 레인(0~100) 안에 둔다', () {
+      final l = LiveProgress.fromJson({
+        'running': true,
+        'total': 4,
+        'left': {'a': 1, 'b': 1, 'c': 1, 'd': 1},
+        'pos': {'a': -12.5, 'b': 180.0, 'c': double.nan, 'd': double.infinity},
+      });
+      expect(l.pos, {'a': 0, 'b': 100, 'c': 0, 'd': 0});
+    });
+
     test('소수 진행률은 그대로 두어 막판 작은 차이도 순서와 위치에 남는다', () {
       final l = LiveProgress.fromJson({
         'running': true,

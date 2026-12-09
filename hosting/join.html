@@ -378,7 +378,7 @@
   function liveData() {
     const raw = st.session?.live || {};
     const left = {}, pos = {};
-    for (const [n, v] of Object.entries(raw.left || {})) if (v > 0) { left[n] = v; pos[n] = Math.max(0, Math.min(100, (raw.pos || {})[n] || 0)); }
+    for (const [n, v] of Object.entries(raw.left || {})) if (v > 0) { left[n] = v; const v = Number((raw.pos || {})[n]); pos[n] = Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0; }
     const names = Object.keys(left).sort((a, b) => pos[b] - pos[a] || left[a] - left[b] || a.localeCompare(b));
     const remaining = Object.values(left).reduce((a, b) => a + b, 0);
     return { running: raw.running === true, total: raw.total || 0, left, pos, lanes: names, remaining,
