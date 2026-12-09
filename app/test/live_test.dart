@@ -67,6 +67,19 @@ void main() {
       expect(LiveProgress.fromJson({'left': {'a': 1}}).dots, isEmpty);
     });
 
+    test('확대 단계(view)는 0~100 사이만, 없으면 0', () {
+      LiveProgress v(Object? x) =>
+          LiveProgress.fromJson({'left': {'a': 1}, 'pos': {'a': 5}, 'view': x});
+      expect(v(75).view, 75);
+      expect(v(87.5).view, 87.5);
+      expect(v(null).view, 0);
+      expect(v(-5).view, 0);
+      expect(v(100).view, 0);
+      expect(v('50').view, 0);
+      expect(v(50).toJson()['view'], 50);
+      expect(v(null).toJson().containsKey('view'), isFalse);
+    });
+
     test('범위 밖이나 계산 안 되는 진행률도 레인(0~100) 안에 둔다', () {
       final l = LiveProgress.fromJson({
         'running': true,

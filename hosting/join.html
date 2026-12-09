@@ -118,6 +118,8 @@
     .lane .fill { position: absolute; left: 14px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent);
       width: calc((100% - 60px) * var(--p) / 100); transition: width .9s ease-out; }
     .lane.last .fill { background: #ff5c7a; }
+    .live .zoom { font-size: .75rem; font-weight: 800; color: var(--accent); margin: -4px 0 10px; }
+    .live .zoom:empty { display: none; }
     .lane .dot { position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%;
       box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); transition: left .9s ease-out; }
     .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; }
@@ -389,7 +391,7 @@
     }
     const names = Object.keys(left).sort((a, b) => pos[b] - pos[a] || left[a] - left[b] || a.localeCompare(b));
     const remaining = Object.values(left).reduce((a, b) => a + b, 0);
-    return { running: raw.running === true, total: raw.total || 0, left, pos, dots, lanes: names, remaining,
+    const view = Number(raw.view); return { running: raw.running === true, total: raw.total || 0, left, pos, dots, view: Number.isFinite(view) && view > 0 && view < 100 ? view : 0, lanes: names, remaining,
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
   function liveOn() { return st.session?.live?.running === true && st.session?.closed !== true; }
@@ -401,7 +403,7 @@
     if (!liveEl) {
       liveEl = document.createElement('div');
       liveEl.className = 'card live';
-      liveEl.innerHTML = '<div class="live-head"><span class="ic">🎲</span><span class="ttl"></span><span class="meta cnt"></span></div><div class="bar"><i></i></div><div class="lanes"></div><div class="meta more"></div><div class="mine"></div>';
+      liveEl.innerHTML = '<div class="live-head"><span class="ic">🎲</span><span class="ttl"></span><span class="meta cnt"></span></div><div class="bar"><i></i></div><div class="zoom"></div><div class="lanes"></div><div class="meta more"></div><div class="mine"></div>';
     }
     slot.replaceWith(liveEl);
     if (!liveTick) liveTick = setInterval(updateLive, 3000); // 끊김 확인
@@ -418,12 +420,14 @@
       liveEl.querySelector('.ttl').textContent = '진행 상황을 받지 못하고 있어요';
       liveEl.querySelector('.ic').textContent = '📡';
       liveEl.querySelector('.cnt').textContent = '';
+      liveEl.querySelector('.zoom').textContent = '';
       liveEl.querySelector('.mine').textContent = '호스트 앱이 꺼졌거나 연결이 끊겼을 수 있어요';
       return;
     }
     liveEl.querySelector('.ic').textContent = L.showdown ? '🔥' : '🎲';
     liveEl.querySelector('.ttl').textContent = L.showdown ? `막판 접전!  ${L.lanes[0]} vs ${L.lanes[1]}` : '진행 중';
     liveEl.querySelector('.cnt').textContent = `남은 구슬 ${L.remaining} / ${L.total}`;
+    liveEl.querySelector('.zoom').textContent = L.view ? `🔍 마지막 구간 확대 · ${L.view}~100%` : '';
     liveEl.querySelector('.bar i').style.width = `${L.total ? (L.total - L.remaining) / L.total * 100 : 0}%`;
     if (L.showdown) {
       const gap = Math.abs(L.pos[L.lanes[0]] - L.pos[L.lanes[1]]);

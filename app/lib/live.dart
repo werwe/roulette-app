@@ -8,6 +8,7 @@ import 'dart:async';
 ///   left: {이름: 남은 구슬 수},   // 남은 구슬이 있는 사람만
 ///   pos:  {이름: 0~100},          // 그 사람의 가장 뒤처진 구슬 진행률
 ///   dots: {이름: [0~100, ...]},    // 그 사람의 남은 구슬 하나하나(작은 점), 오름차순
+///   view: 0 | 50 | 75 | 87.5,      // 확대 단계: 레인이 보여 주는 구간의 시작(%). 위치는 이미 그 구간 기준
 ///   roundStartedAt, updatedAt
 /// }
 /// ```
@@ -18,6 +19,7 @@ class LiveProgress {
     required this.left,
     required this.pos,
     this.dots = const {},
+    this.view = 0,
   });
 
   final bool running;
@@ -27,6 +29,9 @@ class LiveProgress {
 
   /// 사람별 남은 구슬 하나하나의 진행률(오름차순). 예전 호스트는 보내지 않아 비어 있을 수 있다.
   final Map<String, List<double>> dots;
+
+  /// 확대 단계: 레인이 보여 주는 진행 구간의 시작(0, 50, 75, 87.5). 0 이면 전체.
+  final double view;
 
   static const idle = LiveProgress(running: false, total: 0, left: {}, pos: {});
 
@@ -68,6 +73,10 @@ class LiveProgress {
       left: left,
       pos: {for (final n in left.keys) n: _clamp100(pos[n])},
       dots: dots,
+      view: switch (raw['view']) {
+        final num v when v.isFinite && v > 0 && v < 100 => v.toDouble(),
+        _ => 0,
+      },
     );
   }
 
@@ -83,6 +92,7 @@ class LiveProgress {
     'left': left,
     'pos': pos,
     if (dots.isNotEmpty) 'dots': dots,
+    if (view > 0) 'view': view,
   };
 
   /// 레인 순서: 앞선 사람이 위, 꼴찌가 아래.
