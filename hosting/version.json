@@ -1,11 +1,11 @@
 {
   "versionName": "1.0.0",
-  "build": 17,
-  "tag": "v0.16",
+  "build": 18,
+  "tag": "v0.17",
   "publishedAt": "2026-12-09",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "결승에 들어간 작은 구슬이 결승선까지 이동한 뒤 서서히 사라져요",
+    "결승에 들어간 작은 구슬이 레인 줄 끝(깃발 앞)까지 가서 사라져요",
     "호스트 폰이 이 버전이어야 보여요"
   ]
 }
