@@ -1,12 +1,12 @@
 {
   "versionName": "1.0.0",
-  "build": 14,
-  "tag": "v0.13",
+  "build": 15,
+  "tag": "v0.14",
   "publishedAt": "2026-12-09",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "레인 경주에 남은 구슬 하나하나가 작은 구슬로 보여요",
-    "레인 위치가 레인 밖으로 나가지 않게 고쳤어요",
-    "호스트 폰이 이 버전이어야 작은 구슬이 보내져요"
+    "레인 경주 마지막 구간을 단계별로 확대(50 → 75 → 87.5%)",
+    "확대되면 카드에 '마지막 구간 확대' 표시",
+    "호스트 폰이 이 버전이어야 확대가 적용돼요"
   ]
 }

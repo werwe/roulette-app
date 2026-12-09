@@ -300,48 +300,53 @@ class _RoulettePageState extends State<RoulettePage> {
     var last = null;
     // 진행 상황(레인 경주): 사람별 남은 구슬 수와 가장 뒤처진 구슬의 진행률(%). 바뀔 때만 보낸다.
     var progressTimer = null, lastProgress = '';
-    // 진행률은 게임이 순위를 매기는 값("결승까지 벽을 피해 가는 거리", progressMap.ts)으로 잰다.
+    // 진행률은 게임이 순위를 매기는 값("결승까지 벽을 피해 가는 거리" d, progressMap.ts)으로 잰다.
     // 높이(y)로 재면 Pot of greed 처럼 아래로 떨어졌다 다시 올라가야 하는 맵에서 꼴찌가 거의 다 온 것처럼 보인다.
-    // startDist: 이번 판 출발 때 가장 먼 거리(판마다 다시 잰다).
+    // startDist: 이번 판 출발선(맨 앞 구슬)의 거리. 판마다 다시 잰다. 그보다 뒤(통로 위쪽)는 0%.
     var startDist = null;
-    // 화면용 눈금(순서는 그대로): Pot of greed 를 재 보니 꼴찌들이 진행률 40~48% 의 항아리 바닥에서 판의 대부분을 보낸다.
-    // 그 구간을 넓혀 항아리 안의 작은 차이도 보이게 하고, 출발 직후 구간은 줄인다.
-    var CURVE = [[0, 0], [38, 15], [50, 55], [100, 100]];
-    function scale(raw){
-      for (var i = 1; i < CURVE.length; i++) {
-        var a = CURVE[i - 1], b = CURVE[i];
-        if (raw <= b[0]) return a[1] + (raw - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
-      }
-      return 100;
-    }
-    // 레인 위치는 0~100 직선 위에만 둔다. 거리가 출발보다 멀거나(되돌아감) 막힌 곳(아주 큰 값),
-    // 계산이 안 되는 값(NaN)도 눈금 전후로 한 번씩 잘라 레인 밖으로 나가지 않게 한다.
+    // 단계 확대: 남은 구슬이 모두 지금 보이는 구간의 절반을 지나면 그 뒤 절반만 레인에 펼친다(판 안에서는 되돌리지 않는다).
+    //   0~100% → 모두 50% 통과 → 50~100% → 모두 75% 통과 → 75~100% → 모두 87.5% 통과 → 87.5~100%
+    // 스킬 등으로 구간 앞쪽으로 밀려난 구슬은 레인 맨 앞(0)에 둔다.
+    // 잠깐 지나치는 것(떨어지면서 순간 통과 등)으로는 확대하지 않게, 모두 ZOOM_HOLD_MS 동안 넘어 있어야 한다.
+    var ZOOM_STEPS = [50, 75, 87.5], ZOOM_HOLD_MS = 1500, viewLo = 0, passSince = null;
+    // 레인 위치는 0~100 직선 위에만 둔다. 막힌 곳(아주 큰 거리)이나 계산이 안 되는 값(NaN)도 레인 밖으로 나가지 않게 자른다.
     function clamp100(v){ return isFinite(v) ? Math.max(0, Math.min(100, v)) : 0; }
-    function rawProgress(r, m){
+    function baseProgress(r, m){
       var keys = r._rankKeys, d = keys && keys.get(m);
-      if (typeof d === 'number' && startDist > 0) return 100 * (1 - d / startDist);
-      return m.y / (r._stage.goalY || 1) * 100; // 순위 값이 없을 때만
+      if (typeof d === 'number' && isFinite(d) && startDist > 0) return clamp100(100 * (1 - d / startDist));
+      return clamp100(m.y / (r._stage.goalY || 1) * 100); // 순위 값이 없을 때만
     }
     function progress(){
       var r = window.roulette;
       if (!r || !r._stage) return;
       var left = {}, pos = {}, dots = {};
       var marbles = r._marbles || [];
-      if (startDist === null && r._rankKeys) {
-        var far = 0;
-        r._rankKeys.forEach(function(d){ if (d > far && d < 1e5) far = d; });
-        if (far > 0) startDist = far;
+      if (startDist === null && r._rankKeys && marbles.length) {
+        var near = Infinity;
+        for (var j = 0; j < marbles.length; j++) {
+          var d0 = r._rankKeys.get(marbles[j]);
+          if (typeof d0 === 'number' && d0 > 0 && d0 < 1e5 && d0 < near) near = d0;
+        }
+        if (near < Infinity) startDist = near;
       }
+      var base = [], least = 100;
+      for (var i = 0; i < marbles.length; i++) { base[i] = baseProgress(r, marbles[i]); least = Math.min(least, base[i]); }
+      var next = null;
+      for (var z = 0; z < ZOOM_STEPS.length; z++) if (ZOOM_STEPS[z] > viewLo) { next = ZOOM_STEPS[z]; break; }
+      if (next !== null && marbles.length && least >= next) {
+        if (passSince === null) passSince = Date.now();
+        else if (Date.now() - passSince >= ZOOM_HOLD_MS) { viewLo = next; passSince = null; }
+      } else passSince = null;
       for (var i = 0; i < marbles.length; i++) {
         var m = marbles[i];
         left[m.name] = (left[m.name] || 0) + 1;
-        var p = Math.round(clamp100(scale(clamp100(rawProgress(r, m)))) * 10) / 10;
+        var p = Math.round(clamp100((base[i] - viewLo) / (100 - viewLo) * 100) * 10) / 10;
         pos[m.name] = pos[m.name] === undefined ? p : Math.min(pos[m.name], p);
         // 구슬 하나하나(레인에 작은 점으로). 자주 바뀌지 않게 정수로.
         (dots[m.name] = dots[m.name] || []).push(Math.round(p));
       }
       for (var k in dots) dots[k].sort(function(a, b){ return a - b; });
-      var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos, dots: dots });
+      var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos, dots: dots, view: viewLo });
       if (msg === lastProgress) return;
       lastProgress = msg;
       RouletteBridge.postMessage(msg);
@@ -356,6 +361,8 @@ class _RoulettePageState extends State<RoulettePage> {
         RouletteBridge.postMessage('running');
         lastProgress = '';
         startDist = null;
+        viewLo = 0;
+        passSince = null;
         progressTimer = setInterval(progress, 500);
         return;
       }

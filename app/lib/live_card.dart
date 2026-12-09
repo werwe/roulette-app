@@ -37,6 +37,9 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   static const _laneH = 54.0;
   static const _move = Duration(milliseconds: 900);
   static const _dot = 9.0; // 레인 위 작은 구슬 지름
+
+  static String _pct(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
   static const _red = Color(0xFFFF5C7A);
   static const _green = Color(0xFF6BFFA8);
 
@@ -214,6 +217,17 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                 child: LinearProgressIndicator(value: v, minHeight: 6),
               ),
             ),
+            if (live.view > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '🔍 마지막 구간 확대 · ${_pct(live.view)}~100%',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
             AnimatedContainer(
               duration: const Duration(milliseconds: 400),

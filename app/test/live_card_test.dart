@@ -30,6 +30,23 @@ Widget card(LiveProgress l, {bool stale = false}) => MaterialApp(
 );
 
 void main() {
+  testWidgets('확대 단계면 확대 구간을 알려 준다', (t) async {
+    LiveProgress at(num? view) => LiveProgress.fromJson({
+      'running': true,
+      'total': 4,
+      'left': {'j': 1, 'werwe': 1},
+      'pos': {'j': 60, 'werwe': 20},
+      'view': view,
+    });
+    await t.pumpWidget(card(at(null)));
+    expect(find.textContaining('확대'), findsNothing);
+    await t.pumpWidget(card(at(87.5)));
+    expect(find.text('🔍 마지막 구간 확대 · 87.5~100%'), findsOneWidget);
+    await t.pumpWidget(card(at(50)));
+    expect(find.text('🔍 마지막 구간 확대 · 50~100%'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('남은 구슬 하나하나를 레인에 작은 구슬로', (t) async {
     final l = LiveProgress.fromJson({
       'running': true,
