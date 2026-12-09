@@ -49,6 +49,34 @@ void main() {
       expect(l.pos['b'], 100);
     });
 
+    test('구슬 하나하나(dots)는 남은 사람만, 범위 안으로, 오름차순', () {
+      final l = LiveProgress.fromJson({
+        'running': true,
+        'total': 6,
+        'left': {'a': 3, 'b': 0},
+        'pos': {'a': 10},
+        'dots': {
+          'a': [50, -3, 120],
+          'b': [99],
+        },
+      });
+      expect(l.dots, {
+        'a': [0, 50, 100],
+      });
+      expect(l.toJson()['dots'], l.dots);
+      expect(LiveProgress.fromJson({'left': {'a': 1}}).dots, isEmpty);
+    });
+
+    test('범위 밖이나 계산 안 되는 진행률도 레인(0~100) 안에 둔다', () {
+      final l = LiveProgress.fromJson({
+        'running': true,
+        'total': 4,
+        'left': {'a': 1, 'b': 1, 'c': 1, 'd': 1},
+        'pos': {'a': -12.5, 'b': 180.0, 'c': double.nan, 'd': double.infinity},
+      });
+      expect(l.pos, {'a': 0, 'b': 100, 'c': 0, 'd': 0});
+    });
+
     test('소수 진행률은 그대로 두어 막판 작은 차이도 순서와 위치에 남는다', () {
       final l = LiveProgress.fromJson({
         'running': true,

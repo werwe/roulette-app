@@ -30,6 +30,27 @@ Widget card(LiveProgress l, {bool stale = false}) => MaterialApp(
 );
 
 void main() {
+  testWidgets('남은 구슬 하나하나를 레인에 작은 구슬로', (t) async {
+    final l = LiveProgress.fromJson({
+      'running': true,
+      'total': 23,
+      'left': {'j': 20, 'werwe': 3},
+      'pos': {'j': 10, 'werwe': 40},
+      'dots': {
+        'j': [for (var i = 0; i < 20; i++) 10 + i * 4],
+        'werwe': [40, 55, 90],
+      },
+    });
+    await t.pumpWidget(card(l));
+    bool isDot(Widget w) =>
+        w is Container &&
+        w.decoration is BoxDecoration &&
+        (w.decoration as BoxDecoration).shape == BoxShape.circle &&
+        w.constraints?.maxWidth == 9;
+    expect(find.byWidgetPredicate(isDot), findsNWidgets(23));
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('진행 중: 남은 구슬, 지금 꼴찌, 내 구슬', (t) async {
     await t.pumpWidget(
       card(

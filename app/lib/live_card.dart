@@ -36,6 +36,7 @@ class LiveCard extends StatefulWidget {
 class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   static const _laneH = 54.0;
   static const _move = Duration(milliseconds: 900);
+  static const _dot = 9.0; // 레인 위 작은 구슬 지름
   static const _red = Color(0xFFFF5C7A);
   static const _green = Color(0xFF6BFFA8);
 
@@ -357,6 +358,26 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                       right: 0,
                       child: Text('🏁', style: TextStyle(fontSize: 14)),
                     ),
+                    // 남은 구슬 하나하나(작은 구슬). 가장 뒤처진 구슬 위에는 아바타가 올라간다.
+                    for (final (i, p) in (live.dots[name] ?? const <double>[]).indexed)
+                      AnimatedPositioned(
+                        key: ValueKey('dot$i'),
+                        duration: _move,
+                        curve: Curves.easeOutCubic,
+                        left: track * p / 100 + (size - _dot) / 2,
+                        child: Container(
+                          width: _dot,
+                          height: _dot,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: marbleColor(name),
+                            border: Border.all(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              width: 0.8,
+                            ),
+                          ),
+                        ),
+                      ),
                     AnimatedPositioned(
                       duration: _move,
                       curve: Curves.easeOutCubic,

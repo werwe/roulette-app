@@ -7,6 +7,7 @@ import 'dart:async';
 ///   running, total, remaining,
 ///   left: {이름: 남은 구슬 수},   // 남은 구슬이 있는 사람만
 ///   pos:  {이름: 0~100},          // 그 사람의 가장 뒤처진 구슬 진행률
+///   dots: {이름: [0~100, ...]},    // 그 사람의 남은 구슬 하나하나(작은 점), 오름차순
 ///   roundStartedAt, updatedAt
 /// }
 /// ```
@@ -16,12 +17,16 @@ class LiveProgress {
     required this.total,
     required this.left,
     required this.pos,
+    this.dots = const {},
   });
 
   final bool running;
   final int total;
   final Map<String, int> left;
   final Map<String, double> pos;
+
+  /// 사람별 남은 구슬 하나하나의 진행률(오름차순). 예전 호스트는 보내지 않아 비어 있을 수 있다.
+  final Map<String, List<double>> dots;
 
   static const idle = LiveProgress(running: false, total: 0, left: {}, pos: {});
 
@@ -45,13 +50,30 @@ class LiveProgress {
         for (final e in rawPos.entries)
           if (e.value is num) '${e.key}': (e.value as num).toDouble(),
     };
+    final rawDots = raw['dots'];
+    final dots = <String, List<double>>{};
+    if (rawDots is Map) {
+      for (final n in left.keys) {
+        final list = rawDots[n];
+        if (list is! List) continue;
+        dots[n] = [
+          for (final v in list)
+            if (v is num) _clamp100(v.toDouble()),
+        ]..sort();
+      }
+    }
     return LiveProgress(
       running: raw['running'] == true,
       total: (raw['total'] as num?)?.toInt() ?? 0,
       left: left,
-      pos: {for (final n in left.keys) n: (pos[n] ?? 0).clamp(0.0, 100.0)},
+      pos: {for (final n in left.keys) n: _clamp100(pos[n])},
+      dots: dots,
     );
   }
+
+  /// 레인 직선(0~100) 밖이나 계산 안 되는 값(NaN, 무한대)이 와도 레인 안에 둔다.
+  static double _clamp100(double? v) =>
+      v == null || !v.isFinite ? 0 : v.clamp(0.0, 100.0);
 
   /// 게임에서 온 진행 보고({total, left, pos})를 서버에 쓸 값으로.
   Map<String, dynamic> toJson() => {
@@ -60,6 +82,7 @@ class LiveProgress {
     'remaining': remaining,
     'left': left,
     'pos': pos,
+    if (dots.isNotEmpty) 'dots': dots,
   };
 
   /// 레인 순서: 앞선 사람이 위, 꼴찌가 아래.
