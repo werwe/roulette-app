@@ -300,15 +300,39 @@ class _RoulettePageState extends State<RoulettePage> {
     var last = null;
     // 진행 상황(레인 경주): 사람별 남은 구슬 수와 가장 뒤처진 구슬의 진행률(%). 바뀔 때만 보낸다.
     var progressTimer = null, lastProgress = '';
+    // 진행률은 게임이 순위를 매기는 값("결승까지 벽을 피해 가는 거리", progressMap.ts)으로 잰다.
+    // 높이(y)로 재면 Pot of greed 처럼 아래로 떨어졌다 다시 올라가야 하는 맵에서 꼴찌가 거의 다 온 것처럼 보인다.
+    // startDist: 이번 판 출발 때 가장 먼 거리(판마다 다시 잰다).
+    var startDist = null;
+    // 화면용 눈금(순서는 그대로): Pot of greed 를 재 보니 꼴찌들이 진행률 40~48% 의 항아리 바닥에서 판의 대부분을 보낸다.
+    // 그 구간을 넓혀 항아리 안의 작은 차이도 보이게 하고, 출발 직후 구간은 줄인다.
+    var CURVE = [[0, 0], [38, 15], [50, 55], [100, 100]];
+    function scale(raw){
+      for (var i = 1; i < CURVE.length; i++) {
+        var a = CURVE[i - 1], b = CURVE[i];
+        if (raw <= b[0]) return a[1] + (raw - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
+      }
+      return 100;
+    }
+    function rawProgress(r, m){
+      var keys = r._rankKeys, d = keys && keys.get(m);
+      if (typeof d === 'number' && startDist > 0) return 100 * (1 - d / startDist);
+      return m.y / (r._stage.goalY || 1) * 100; // 순위 값이 없을 때만
+    }
     function progress(){
       var r = window.roulette;
       if (!r || !r._stage) return;
-      var goal = r._stage.goalY || 1, left = {}, pos = {};
+      var left = {}, pos = {};
       var marbles = r._marbles || [];
+      if (startDist === null && r._rankKeys) {
+        var far = 0;
+        r._rankKeys.forEach(function(d){ if (d > far && d < 1e5) far = d; });
+        if (far > 0) startDist = far;
+      }
       for (var i = 0; i < marbles.length; i++) {
         var m = marbles[i];
         left[m.name] = (left[m.name] || 0) + 1;
-        var p = Math.max(0, Math.min(100, Math.round(m.y / goal * 100)));
+        var p = Math.round(scale(Math.max(0, Math.min(100, rawProgress(r, m)))) * 10) / 10;
         pos[m.name] = pos[m.name] === undefined ? p : Math.min(pos[m.name], p);
       }
       var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos });
@@ -325,6 +349,7 @@ class _RoulettePageState extends State<RoulettePage> {
       if (running) {
         RouletteBridge.postMessage('running');
         lastProgress = '';
+        startDist = null;
         progressTimer = setInterval(progress, 500);
         return;
       }
