@@ -64,12 +64,38 @@ void main() {
         'a': [0, 50, 100],
       });
       expect(l.toJson()['dots'], l.dots);
-      expect(LiveProgress.fromJson({'left': {'a': 1}}).dots, isEmpty);
+      expect(
+        LiveProgress.fromJson({
+          'left': {'a': 1},
+        }).dots,
+        isEmpty,
+      );
+    });
+
+    test('구슬이 다 들어간 사람(done)은 순서대로 순위, 레인 맨 위', () {
+      final l = LiveProgress.fromJson({
+        'running': true,
+        'total': 6,
+        'left': {'c': 2, 'd': 1},
+        'pos': {'c': 40, 'd': 70},
+        'done': ['b', 'a', 'b', 'c', 3],
+      });
+      expect(l.finished, ['b', 'a']); // 중복, 아직 남은 사람, 이름 아닌 값은 뺀다
+      expect(l.rankOf('b'), 1);
+      expect(l.rankOf('a'), 2);
+      expect(l.rankOf('c'), isNull);
+      expect(l.visibleLanes().shown, ['b', 'a', 'd', 'c']);
+      expect(l.last, 'c');
+      expect(l.showdown, isTrue); // 접전은 아직 남은 사람만 센다
+      expect(l.toJson()['done'], ['b', 'a']);
     });
 
     test('확대 단계(view)는 0~100 사이만, 없으면 0', () {
-      LiveProgress v(Object? x) =>
-          LiveProgress.fromJson({'left': {'a': 1}, 'pos': {'a': 5}, 'view': x});
+      LiveProgress v(Object? x) => LiveProgress.fromJson({
+        'left': {'a': 1},
+        'pos': {'a': 5},
+        'view': x,
+      });
       expect(v(75).view, 75);
       expect(v(87.5).view, 87.5);
       expect(v(null).view, 0);
@@ -108,6 +134,29 @@ void main() {
       final v = p(left, pos).visibleLanes(me: 'n0');
       expect(v.shown, ['n0', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9']);
       expect(v.hidden, 3);
+    });
+
+    test('사람이 많아도 1~3등 줄은 접지 않는다', () {
+      final left = {for (var i = 0; i < 8; i++) 'n$i': 1};
+      final pos = {for (var i = 0; i < 8; i++) 'n$i': 90 - i * 5};
+      final v = LiveProgress.fromJson({
+        'left': left,
+        'pos': pos,
+        'done': ['w1', 'w2', 'w3', 'w4'],
+      }).visibleLanes(me: 'w4');
+      expect(v.shown, [
+        'w1',
+        'w2',
+        'w3',
+        'w4',
+        'n2',
+        'n3',
+        'n4',
+        'n5',
+        'n6',
+        'n7',
+      ]);
+      expect(v.hidden, 2);
     });
 
     test('live 가 없거나 이상하면 idle', () {
