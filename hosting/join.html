@@ -118,6 +118,8 @@
     .lane .fill { position: absolute; left: 14px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent);
       width: calc((100% - 60px) * var(--p) / 100); transition: width .9s ease-out; }
     .lane.last .fill { background: #ff5c7a; }
+    .lane .dot { position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%;
+      box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); transition: left .9s ease-out; }
     .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; }
     .lane .avatar { position: absolute; top: 1px; width: 28px; height: 28px; font-size: 12px;
       left: calc((100% - 46px) * var(--p) / 100); transition: left .9s ease-out; }
@@ -378,10 +380,16 @@
   function liveData() {
     const raw = st.session?.live || {};
     const left = {}, pos = {};
-    for (const [n, v] of Object.entries(raw.left || {})) if (v > 0) { left[n] = v; const p = Number((raw.pos || {})[n]); pos[n] = Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : 0; }
+    const clamp100 = (x) => { const p = Number(x); return Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : 0; };
+    const dots = {};
+    for (const [n, v] of Object.entries(raw.left || {})) if (v > 0) {
+      left[n] = v; pos[n] = clamp100((raw.pos || {})[n]);
+      const d = (raw.dots || {})[n];
+      if (Array.isArray(d)) dots[n] = d.map(clamp100).sort((a, b) => a - b);
+    }
     const names = Object.keys(left).sort((a, b) => pos[b] - pos[a] || left[a] - left[b] || a.localeCompare(b));
     const remaining = Object.values(left).reduce((a, b) => a + b, 0);
-    return { running: raw.running === true, total: raw.total || 0, left, pos, lanes: names, remaining,
+    return { running: raw.running === true, total: raw.total || 0, left, pos, dots, lanes: names, remaining,
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
   function liveOn() { return st.session?.live?.running === true && st.session?.closed !== true; }
@@ -461,6 +469,15 @@
       el.classList.toggle('me', name === myName);
       el.classList.toggle('last', isLast);
       el.style.setProperty('--p', L.pos[name]);
+      // 남은 구슬 하나하나(작은 구슬). 가장 뒤처진 구슬 위에는 아바타가 올라간다.
+      const track = el.querySelector('.track'), want = L.dots[name] || [];
+      let dotEls = track.querySelectorAll('.dot');
+      for (let k = dotEls.length; k < want.length; k++) {
+        const d = document.createElement('span'); d.className = 'dot'; d.style.background = marbleColor(name);
+        track.insertBefore(d, track.querySelector('.avatar'));
+      }
+      for (let k = want.length; k < dotEls.length; k++) dotEls[k].remove();
+      track.querySelectorAll('.dot').forEach((d, k) => d.style.setProperty('--p', want[k]));
       el.style.transform = `translateY(${i * LANE_H}px)`;
       const small = el.querySelector('small');
       if (passed) {

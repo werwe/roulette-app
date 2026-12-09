@@ -325,7 +325,7 @@ class _RoulettePageState extends State<RoulettePage> {
     function progress(){
       var r = window.roulette;
       if (!r || !r._stage) return;
-      var left = {}, pos = {};
+      var left = {}, pos = {}, dots = {};
       var marbles = r._marbles || [];
       if (startDist === null && r._rankKeys) {
         var far = 0;
@@ -337,8 +337,11 @@ class _RoulettePageState extends State<RoulettePage> {
         left[m.name] = (left[m.name] || 0) + 1;
         var p = Math.round(clamp100(scale(clamp100(rawProgress(r, m)))) * 10) / 10;
         pos[m.name] = pos[m.name] === undefined ? p : Math.min(pos[m.name], p);
+        // 구슬 하나하나(레인에 작은 점으로). 자주 바뀌지 않게 정수로.
+        (dots[m.name] = dots[m.name] || []).push(Math.round(p));
       }
-      var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos });
+      for (var k in dots) dots[k].sort(function(a, b){ return a - b; });
+      var msg = JSON.stringify({ state: 'progress', total: marbles.length + (r._winners || []).length, left: left, pos: pos, dots: dots });
       if (msg === lastProgress) return;
       lastProgress = msg;
       RouletteBridge.postMessage(msg);
