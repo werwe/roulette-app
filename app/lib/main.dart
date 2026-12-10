@@ -239,12 +239,13 @@ class _RoulettePageState extends State<RoulettePage> {
     if (data['state'] == 'progress') {
       // 진행 중인 판만 세션에 알린다(결과가 나오면 recordRound 가 running:false 를 쓴다).
       if (_round != null) {
-        // at: 읽은 시각. 참가 화면이 보고 사이를 고르게 이어 그릴 때 쓴다.
+        // at: 게임에서 읽은 시각(없으면 받은 시각). 참가 화면이 보고 사이를 고르게 이어 그릴 때 쓴다.
+        final at = data['at'];
         _live?.report(
           LiveProgress.fromJson({
             ...data,
             'running': true,
-            'at': DateTime.now().millisecondsSinceEpoch,
+            'at': at is num ? at.toInt() : DateTime.now().millisecondsSinceEpoch,
           }),
         );
       }
@@ -321,7 +322,7 @@ class _RoulettePageState extends State<RoulettePage> {
     if (window.roulette && window.roulette.getResolution() !== 'high') window.roulette.setResolution('high');
     var last = null;
     // 진행 상황(레인 경주): 사람별 남은 구슬 수와 가장 뒤처진 구슬의 진행률(%). 바뀔 때만 보낸다.
-    var progressTimer = null, lastProgress = '';
+    var progressTimer = null;
     // 진행률은 게임이 순위를 매기는 값("결승까지 벽을 피해 가는 거리" d, progressMap.ts)으로 잰다.
     // 높이(y)로 재면 Pot of greed 처럼 아래로 떨어졌다 다시 올라가야 하는 맵에서 꼴찌가 거의 다 온 것처럼 보인다.
     // startDist: 이번 판 출발선(맨 앞 구슬)의 거리. 판마다 다시 잰다. 그보다 뒤(통로 위쪽)는 0%.
@@ -364,8 +365,8 @@ class _RoulettePageState extends State<RoulettePage> {
         left[m.name] = (left[m.name] || 0) + 1;
         var p = Math.round(clamp100((base[i] - viewLo) / (100 - viewLo) * 100) * 10) / 10;
         pos[m.name] = pos[m.name] === undefined ? p : Math.min(pos[m.name], p);
-        // 구슬 하나하나(레인에 작은 점으로). 자주 바뀌지 않게 정수로. 100 은 결승에 들어간 구슬만 쓴다.
-        (dots[m.name] = dots[m.name] || []).push(Math.min(99, Math.round(p)));
+        // 구슬 하나하나(레인에 작은 점으로). 0.1 단위(정수면 이어 그려도 계단처럼 멈칫댄다). 100 은 결승에 들어간 구슬만 쓴다.
+        (dots[m.name] = dots[m.name] || []).push(Math.min(99, p));
       }
       // 결승에 들어간 구슬: 아직 남은 구슬이 있는 사람은 그 구슬을 결승선(100)에 둔 점으로 보여 주고,
       // 구슬이 다 들어간 사람은 들어간 순서대로 done 에 넣는다(1등, 2등 …). 레인에서 빼지 않고 결승선에 세워 둔다.
@@ -380,10 +381,8 @@ class _RoulettePageState extends State<RoulettePage> {
       // 들어간 구슬은 결승선(100) 점으로: 참가 화면에서 결승선까지 달려간 뒤 사라진다. 다 들어간 사람 것도 보낸다.
       for (var k in arrived) for (var a = 0; a < arrived[k]; a++) (dots[k] = dots[k] || []).push(100);
       for (var k in dots) dots[k].sort(function(a, b){ return a - b; });
-      var msg = JSON.stringify({ state: 'progress', total: marbles.length + winners.length, left: left, pos: pos, dots: dots, done: done, view: viewLo });
-      if (msg === lastProgress) return;
-      lastProgress = msg;
-      RouletteBridge.postMessage(msg);
+      // at: 읽은 시각. 그대로여도 보낸다(참가 화면이 "멈춰 있음"을 알아야 보고 사이를 바르게 잇는다).
+      RouletteBridge.postMessage(JSON.stringify({ state: 'progress', at: Date.now(), total: marbles.length + winners.length, left: left, pos: pos, dots: dots, done: done, view: viewLo }));
     }
     function report(){
       var running = st.classList.contains('hide');
@@ -393,7 +392,6 @@ class _RoulettePageState extends State<RoulettePage> {
       if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
       if (running) {
         RouletteBridge.postMessage('running');
-        lastProgress = '';
         startDist = null;
         viewLo = 0;
         passSince = null;

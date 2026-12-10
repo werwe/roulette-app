@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marble_roulette_app/live.dart';
@@ -263,15 +264,23 @@ void main() {
       expect(s.at(2000)!.pos['a'], 10); // 다음 보고가 없으면 멈춰 있다
     });
 
-    test('보고가 몰려 와도 호스트 시각 기준으로 고르게', () {
+    test('보고가 몰려 와도 호스트 시각 기준으로 고르게, 멈췄다 튀지 않고', () {
       final s = LiveSmoother();
       s.add(at(1000, {'a': 0}), 1050);
-      s.add(at(1100, {'a': 10}), 1400); // 늦게
-      s.add(at(1200, {'a': 20}), 1400); // 몰려서
-      s.add(at(1300, {'a': 30}), 1400);
-      // 기준 지연은 가장 빨리 온 50ms(+보고마다 2ms까지만 늘어남)
-      final t0 = s.at(1050 + 150 + 2 * 3 + 150)!.pos['a']!; // 호스트 1150 근처
-      expect(t0, closeTo(15, 0.7));
+      var last = s.at(1050)!.pos['a']!;
+      for (var now = 1066; now < 2400; now += 16) {
+        if (now >= 1400 && s.latest!.at == 1000) {
+          // 늦게, 몰려서
+          s.add(at(1100, {'a': 10}), now);
+          s.add(at(1200, {'a': 20}), now);
+          s.add(at(1300, {'a': 30}), now);
+        }
+        final v = s.at(now)!.pos['a']!;
+        expect(v, greaterThanOrEqualTo(last), reason: 'now=$now');
+        expect(v - last, lessThan(0.1 * 16 * 1.3), reason: 'now=$now'); // 1.25배 넘게 튀지 않는다
+        last = v;
+      }
+      expect(last, 30); // 결국 따라잡는다
     });
 
     test('예전 호스트(at 없음, 1초 간격)는 받은 시각으로, 1.1초 늦춰 끊김 없이', () {
@@ -318,6 +327,43 @@ void main() {
       expect(s.at(1300)!.lanes, ['a', 'b']);
       expect(s.at(1500)!.lanes, ['a', 'b']);
       expect(s.at(1600)!.lanes, ['b', 'a']); // 0.3초 이어짐
+    });
+
+    test('망 지연이 들쭉날쭉하고 보고가 가끔 빠져도 멈추거나 튀지 않는다', () {
+      // 호스트: 0.1초마다(타이머 흔들림 0~15ms, 10번에 1번 빠짐) 일정한 속도로 나아가는 구슬.
+      // 망: 80ms + 0~250ms 들쭉날쭉, 순서는 지킨다(한 연결). 참가 화면: 16ms마다 그린다.
+      final rnd = Random(7);
+      const speed = 0.007; // ms 당(12초에 84, 100 에 닿지 않게)
+      final arrivals = <(int, LiveProgress)>[];
+      var prevArr = 0;
+      for (var k = 0; k < 120; k++) {
+        if (k > 3 && rnd.nextInt(10) == 0) continue;
+        final t = 1000 + k * 100 + rnd.nextInt(16);
+        var lat = 80 + (rnd.nextDouble() * rnd.nextDouble() * 250).round();
+        final arr = max(prevArr, t + lat);
+        prevArr = arr;
+        arrivals.add((arr, at(t, {'a': (t - 1000) * speed})));
+      }
+      final s = LiveSmoother();
+      var i = 0;
+      double? last;
+      var stalls = 0, jumps = 0;
+      for (var now = 1000; now < 13000; now += 16) {
+        while (i < arrivals.length && arrivals[i].$1 <= now) {
+          s.add(arrivals[i].$2, arrivals[i].$1);
+          i++;
+        }
+        final v = s.at(now)?.pos['a'];
+        if (v == null) continue;
+        if (last != null && now > 5000) {
+          // 처음 몇 초는 늦출 시간을 재는 중
+          final step = v - last;
+          if (step < speed * 16 * 0.6) stalls++; // 0.75배보다 느리면 멈춘 것
+          if (step > speed * 16 * 1.4) jumps++; // 1.25배보다 빠르면 튄 것
+        }
+        last = v;
+      }
+      expect((stalls, jumps), (0, 0));
     });
 
     test('판이 끝나면 비우고, 새 판은 처음부터', () {

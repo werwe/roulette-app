@@ -303,15 +303,20 @@ class LiveChannels {
 class LiveSmoother {
   LiveSmoother({this.delay = 150, this.orderHold = 300});
 
-  /// 보고 시각보다 이만큼(ms) 늦게 그린다. 클수록 끊김에 강하고 화면은 늦다.
-  /// 보고 간격보다 커야 다음 보고가 오기 전에 멈추지 않는다(0.1초 보고 → 150, 1초 보고 → 1100).
+  /// 처음 몇 번(보고 간격을 알기 전) 받은 보고보다 이만큼(ms) 늦게 그린다.
+  /// 그 뒤로는 실제로 보고가 늦게 온 만큼([_need]) 스스로 맞춘다(0.1초 보고 → 150, 1초 보고 → 1100).
   final int delay;
 
   /// 레인 순서가 바뀐 채로 이만큼(ms) 이어져야 줄을 바꾼다.
   final int orderHold;
 
   final _buf = <LiveProgress>[]; // at 오름차순
-  double? _offset; // 받은 시각 - 호스트 시각 의 최솟값(망 지연 + 두 기기 시계 차)
+  // 보고마다 "이 보고를 받기 직전까지 쓸 수 있던 마지막 호스트 시각보다 얼마나 늦었나"(받은 시각 - 직전 보고 at).
+  // 그리는 시각을 이보다 늦추면 다음 보고가 오기 전에 멈추지 않는다. 두 기기 시계 차는 들어 있어도 상관없다.
+  final _need = <int>[];
+  int _first = 0; // 첫 보고의 받은 시각 - at
+  double? _play; // 지금 그리는 호스트 시각. 프레임마다 흐른 시간만큼(0.75~1.25배) 나아간다: 멈추거나 튀지 않게.
+  int? _lastNow;
   List<String>? _order;
   List<String>? _cand;
   int _candSince = 0;
@@ -328,12 +333,23 @@ class LiveSmoother {
       _buf[_buf.length - 1] = _stamp(p, _buf.last.at);
       return;
     }
-    final d = (now - at).toDouble();
-    // 가장 빨리 온 보고 기준. 지연이 줄면 바로 맞추고, 늘면 아주 천천히(보고 1번에 2ms) 따라간다.
-    // 잠깐 늦게 온 보고는 [delay] 가 흡수한다.
-    _offset = _offset == null ? d : min(d, _offset! + 2);
+    if (_buf.isEmpty) {
+      _first = now - at;
+    } else {
+      _need.add(now - _buf.last.at);
+      if (_need.length > 50) _need.removeAt(0);
+    }
     _buf.add(_stamp(p, at));
     if (_buf.length > 30) _buf.removeAt(0);
+  }
+
+  /// 그리는 시각을 받은 시각보다 얼마나 늦출지(ms): 최근 보고 50번이 모두 제때 왔을 만큼 + 50ms.
+  /// 멈칫하는 것보다 조금 늦는 게 덜 거슬린다.
+  double get _lag {
+    if (_need.length < 3) {
+      return _need.fold<double>((_first + delay).toDouble(), (m, v) => max(m, v.toDouble()));
+    }
+    return _need.reduce(max) + 50.0;
   }
 
   static LiveProgress _stamp(LiveProgress p, int at) => LiveProgress(
@@ -349,14 +365,37 @@ class LiveSmoother {
 
   void clear() {
     _buf.clear();
-    _offset = null;
+    _need.clear();
+    _play = null;
+    _lastNow = null;
     _order = _cand = null;
+  }
+
+  /// 그리는 호스트 시각을 [now] 까지 흘려 보낸다. 같은 [now] 로 다시 불러도 그대로.
+  double _advance(int now) {
+    final want = now - _lag;
+    var play = _play;
+    final last = _lastNow;
+    if (play == null || last == null) {
+      play = want;
+    } else {
+      final dt = max(0, now - last);
+      // 목표보다 늦으면 조금 빨리, 앞서면 조금 천천히. 1초 어긋나면 최대(±25%).
+      final rate = (1 + (want - play) / 1000).clamp(0.75, 1.25);
+      play += dt * rate;
+      if (want - play > 1500) play = want; // 화면을 오래 떠났다 돌아온 경우 등: 따라잡기
+    }
+    // 받은 보고 끝을 넘어가지는 않는다(보고가 오면 거기서 이어서 간다)
+    play = min(play, _buf.last.at.toDouble());
+    _play = play;
+    _lastNow = now;
+    return play;
   }
 
   /// [now](이 기기 시계, ms)에 그릴 모습. 보고가 없으면 null.
   LiveProgress? at(int now) {
     if (_buf.isEmpty) return null;
-    final t = now - _offset! - delay;
+    final t = _advance(now);
     var a = _buf.first, b = _buf.first;
     var f = 0.0;
     if (t >= _buf.last.at) {
