@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'live.dart';
@@ -37,7 +38,7 @@ class LiveCard extends StatefulWidget {
 
 class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   static const _laneH = 54.0;
-  static const _move = Duration(milliseconds: 300); // 진행 보고 간격(0.25초)에 맞춘다
+  static const _move = Duration(milliseconds: 300); // 줄 바꿈, 결승선 도착 같은 짧은 효과
   static const _dot = 9.0; // 레인 위 작은 구슬 지름
 
   static String _pct(double v) =>
@@ -61,15 +62,49 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   final _escaped = <String, int>{};
   int _effect = 0;
 
+  /// 위치는 0.1초마다 오는 보고 사이를 프레임마다 이어 그린다(내용·글자는 최신 보고 그대로).
+  final _smooth = LiveSmoother();
+  late final Ticker _ticker;
+  final int _base = DateTime.now().millisecondsSinceEpoch;
+  int _now = 0; // 이 화면의 시계(ms): 프레임 시각 기준이라 테스트에서도 시간이 흐른다
+
+  /// 이번 프레임에 그릴 모습(build 에서 정한다).
+  late LiveProgress _cur = widget.live;
+
   @override
   void initState() {
     super.initState();
+    _now = _base;
+    _smooth.add(widget.live, _now);
+    _ticker = createTicker((elapsed) {
+      _now = _base + elapsed.inMilliseconds;
+      if (mounted) setState(() {});
+    })..start();
     _syncPulse();
+  }
+
+  /// 최신 보고에 이어 그린 위치와 흔들림을 거른 줄 순서를 입힌다.
+  LiveProgress _frame() {
+    final raw = widget.live;
+    final s = _smooth.at(_now);
+    if (s == null || !raw.running) return raw;
+    return raw.withMotion(
+      pos: {for (final n in raw.left.keys) n: s.pos[n] ?? raw.pos[n]!},
+      dots: {
+        for (final e in raw.dots.entries)
+          e.key: switch (s.dots[e.key]) {
+            final List<double> d when d.length == e.value.length => d,
+            _ => e.value,
+          },
+      },
+      order: s.order,
+    );
   }
 
   @override
   void didUpdateWidget(LiveCard old) {
     super.didUpdateWidget(old);
+    if (!identical(old.live, widget.live)) _smooth.add(widget.live, _now);
     final before = old.live, now = widget.live;
     final id = ++_effect;
     for (final name in before.left.keys) {
@@ -113,6 +148,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _ticker.dispose();
     _pulse.dispose();
     _shake.dispose();
     super.dispose();
@@ -128,7 +164,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final live = widget.live;
+    final live = _cur = _frame();
     if (widget.stale) {
       return Card(
         child: ListTile(
@@ -277,7 +313,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   }
 
   Widget _lane(ThemeData theme, String name) {
-    final live = widget.live;
+    final live = _cur;
     final isMe = name == widget.myName;
     final rank = live.rankOf(name); // 구슬이 다 들어간 사람
     final isLast = rank == null && name == live.last && live.left.length > 1;
@@ -367,8 +403,9 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                     ),
                     Positioned(
                       left: size / 2,
+                      // 위치는 프레임마다 이어 그리므로 애니메이션 없이, 다 들어갈 때만 결승선까지 짧게.
                       child: AnimatedContainer(
-                        duration: _move,
+                        duration: rank != null ? _move : Duration.zero,
                         curve: Curves.easeOut,
                         height: 3,
                         width: track * pos / 100,
@@ -391,7 +428,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                         in (live.dots[name] ?? const <double>[]).indexed)
                       AnimatedPositioned(
                         key: ValueKey('dot$i'),
-                        duration: _move,
+                        duration: p >= 100 ? _move : Duration.zero,
                         curve: Curves.easeOut,
                         // 들어간 구슬(100)은 레인 줄의 끝(깃발 앞)까지 간다.
                         left: p >= 100
@@ -417,7 +454,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                         ),
                       ),
                     AnimatedPositioned(
-                      duration: _move,
+                      duration: rank != null ? _move : Duration.zero,
                       curve: Curves.easeOut,
                       left: track * pos / 100,
                       child: MarbleAvatar(

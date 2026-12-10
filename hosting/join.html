@@ -117,16 +117,18 @@
     .lane .track { position: relative; flex: 1; height: 30px; }
     .lane .track::before { content: ''; position: absolute; left: 14px; right: 18px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--line); border-radius: 2px; }
     .lane .fill { position: absolute; left: 14px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent);
-      width: calc((100% - 60px) * var(--p) / 100); transition: width .3s ease-out; }
+      width: calc((100% - 60px) * var(--p) / 100); } /* 위치는 프레임마다 이어 그린다 */
+    .lane.fin .fill { transition: width .3s ease-out; }
     .lane.last .fill { background: #ff5c7a; }
     .live .zoom { font-size: .75rem; font-weight: 800; color: var(--accent); margin: -4px 0 10px; }
     .live .zoom:empty { display: none; }
     .lane .dot { position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%;
-      box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); transition: left .3s ease-out, opacity .3s ease; }
+      box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); }
     .lane .dot.gone { opacity: 0; left: calc(100% - 22.5px); transition: left .3s ease-out, opacity .6s ease .3s; } /* 결승선까지 달려간 뒤 사라짐 */
     .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; }
     .lane .avatar { position: absolute; top: 1px; width: 28px; height: 28px; font-size: 12px;
-      left: calc((100% - 46px) * var(--p) / 100); transition: left .3s ease-out; }
+      left: calc((100% - 46px) * var(--p) / 100); }
+    .lane.fin .avatar { transition: left .3s ease-out; }
     .lane.gone { opacity: 0; transform: translate(40px, var(--y)) !important; }
     .lane.gone .who small { color: #6bffa8; font-weight: 800; font-size: .85rem; }
     .live.showdown { border-color: #ff5c7a; animation: pulse var(--beat, 1.1s) ease-in-out infinite alternate; }
@@ -398,13 +400,66 @@
       const d = (raw.dots || {})[n];
       if (Array.isArray(d)) dots[n] = d.map(clamp100).sort((a, b) => a - b);
     }
+    // 위치는 0.1초마다 오는 보고 사이를 이어 그린 값, 레인 순서는 잠깐 뒤바뀐 건 거른 값(앱 LiveSmoother 와 같다)
+    const mo = smoothAt(performance.now());
+    if (mo && raw.running === true) {
+      for (const n of Object.keys(left)) if (Number.isFinite(mo.pos[n])) pos[n] = clamp100(mo.pos[n]);
+      for (const n of Object.keys(dots)) { const d = mo.dots[n]; if (Array.isArray(d) && d.length === dots[n].length) dots[n] = d.map(clamp100); }
+      names.sort((a, b) => pos[b] - pos[a] || left[a] - left[b] || a.localeCompare(b));
+      const o = stableOrder(names, performance.now()); names.splice(0, names.length, ...o);
+    }
     const view = Number(raw.view); return { running: raw.running === true, total: raw.total || 0, left, pos, dots, finished, view: Number.isFinite(view) && view > 0 && view < 100 ? view : 0, lanes: names, remaining,
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
-  // 새 호스트는 Realtime Database 에 쓴다(0.25초). 그쪽 소식이 없으면(예전 호스트) 세션 문서의 live 를 본다.
+  // 보고를 0.15초 늦춰 모아 두고 그 사이를 이어 그린다. at = 호스트가 읽은 시각(없으면 받은 시각).
+  const SMOOTH_DELAY = 150, ORDER_HOLD = 300;
+  const sm = { buf: [], off: null, order: null, cand: null, since: 0 };
+  function smoothClear() { sm.buf = []; sm.off = null; sm.order = sm.cand = null; }
+  function smoothAdd(raw, now) {
+    const b = sm.buf;
+    if (raw.running !== true || (b.length && !b[b.length - 1].running)) smoothClear();
+    const at = Number(raw.at) > 0 ? Number(raw.at) : now;
+    const s = { running: raw.running === true, at, view: Number(raw.view) || 0, pos: raw.pos || {}, dots: raw.dots || {} };
+    if (b.length && at <= b[b.length - 1].at) { s.at = b[b.length - 1].at; b[b.length - 1] = s; return; } // 하트비트 등
+    const d = now - at;
+    sm.off = sm.off === null ? d : Math.min(d, sm.off + 2); // 가장 빨리 온 보고 기준, 늘 때는 천천히
+    b.push(s); if (b.length > 30) b.shift();
+  }
+  function smoothAt(now) {
+    const b = sm.buf; if (!b.length) return null;
+    const t = now - sm.off - SMOOTH_DELAY;
+    let a = b[0], c = b[0], f = 0;
+    if (t >= b[b.length - 1].at) a = c = b[b.length - 1];
+    else if (t > b[0].at) for (let i = 1; i < b.length; i++) if (b[i].at > t) { a = b[i - 1]; c = b[i]; f = (t - a.at) / (c.at - a.at); break; }
+    const same = a.view === c.view; // 확대 단계가 바뀌는 사이는 잇지 않는다
+    const lerp = (x, y) => x + (y - x) * f;
+    const pos = {}, dots = {};
+    for (const [n, v] of Object.entries(c.pos)) pos[n] = same && Number.isFinite(a.pos[n]) ? lerp(Number(a.pos[n]), Number(v)) : Number(v);
+    for (const [n, v] of Object.entries(c.dots)) {
+      if (!Array.isArray(v)) continue;
+      const x = a.dots[n]; const sx = Array.isArray(x) ? [...x].sort((p, q) => p - q) : null, sv = [...v].sort((p, q) => p - q);
+      dots[n] = same && sx && sx.length === sv.length ? sv.map((y, i) => lerp(Number(sx[i]), Number(y))) : sv;
+    }
+    return { pos, dots };
+  }
+  function stableOrder(natural, now) {
+    const cur = sm.order, same = (p, q) => p.length === q.length && p.every((v, i) => v === q[i]);
+    if (!cur || cur.length !== natural.length || !natural.every((n) => cur.includes(n))) { sm.order = [...natural]; sm.cand = null; return natural; }
+    if (same(cur, natural)) sm.cand = null;
+    else if (!sm.cand || !same(sm.cand, natural)) { sm.cand = [...natural]; sm.since = now; }
+    else if (now - sm.since >= ORDER_HOLD) { sm.order = [...natural]; sm.cand = null; }
+    return [...sm.order];
+  }
+  // 새 호스트는 Realtime Database 에 쓴다(0.1초). 그쪽 소식이 없으면(예전 호스트) 세션 문서의 live 를 본다.
   function liveRaw() { return st.rtLive || st.session?.live || {}; }
   function liveOn() { return liveRaw().running === true && st.session?.closed !== true; }
-  let liveEl = null, livePrev = null, liveTick = null;
+  let liveEl = null, livePrev = null, liveTick = null, liveRaf = 0;
+  function liveLoop() {
+    liveRaf = 0;
+    if (!liveEl || !liveEl.isConnected || !liveOn()) return;
+    updateLive();
+    liveRaf = requestAnimationFrame(liveLoop);
+  }
   const liveLanes = new Map(); // 이름 → 줄 요소
   function mountLive() {
     const slot = document.getElementById('live-slot');
@@ -417,6 +472,7 @@
     slot.replaceWith(liveEl);
     if (!liveTick) liveTick = setInterval(updateLive, 3000); // 끊김 확인
     updateLive();
+    if (!liveRaf) liveRaf = requestAnimationFrame(liveLoop); // 진행 중에는 프레임마다 이어 그린다
   }
   function updateLive() {
     if (!liveEl || !liveEl.isConnected) return;
@@ -615,14 +671,14 @@
 
   function listen() {
     stopListeners();
-    st.sessionLoaded = st.memberLoaded = false; st.seenRoundId = undefined; st.rtLive = null;
+    st.sessionLoaded = st.memberLoaded = false; st.seenRoundId = undefined; st.rtLive = null; smoothClear();
     const onErr = (e) => { st.error = e.code === 'permission-denied' ? '이 세션에 접근할 수 없어요. 다시 참가해 주세요.' : `연결 오류: ${e.message}`; st.screen = 'error'; render(); };
     st.unsub.push(db.doc(`sessions/${st.code}`).onSnapshot((s) => {
       const prev = st.seenRoundId;
       const wasOn = liveOn();
       const prevKey = st.sessionKey;
       st.session = s.data() || null; st.missing = !s.exists; st.sessionLoaded = true;
-      if (!st.rtLive) st.liveAt = Date.now();
+      if (!st.rtLive) { st.liveAt = Date.now(); if (st.session?.live) smoothAdd(st.session.live, performance.now()); }
       const { live, ...rest } = st.session || {};
       st.sessionKey = JSON.stringify(rest);
       // 진행 상황만 바뀌었으면 카드만 갱신(화면 전체를 다시 그리면 애니메이션이 끊긴다)
@@ -640,7 +696,7 @@
       let live; try { live = JSON.parse(v.json); } catch (_) { return; }
       if (!live || typeof live !== 'object') return;
       const wasOn = liveOn();
-      st.rtLive = live; st.liveAt = Date.now();
+      st.rtLive = live; st.liveAt = Date.now(); smoothAdd(live, performance.now());
       if (!st.sessionLoaded) return;
       if (st.screen === 'main' && wasOn === liveOn()) updateLive(); else route();
     }, () => {}); // 실패하면 세션 문서의 live 로 본다

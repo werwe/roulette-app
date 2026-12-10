@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 /// 게임 진행 상황(세션 문서의 live). 호스트가 쓰고 참가자 화면이 레인 경주로 보여 준다.
 ///
@@ -10,6 +11,7 @@ import 'dart:async';
 ///   dots: {이름: [0~100, ...]},    // 그 사람의 남은 구슬 하나하나(작은 점), 오름차순
 ///   done: [이름, ...],             // 구슬이 다 들어간 사람, 들어간 순서(1등, 2등 …)
 ///   view: 0 | 50 | 75 | 87.5,      // 확대 단계: 레인이 보여 주는 구간의 시작(%). 위치는 이미 그 구간 기준
+///   at: 호스트가 읽은 시각(ms),     // 참가 화면이 보고 사이를 고르게 이어 그릴 때 쓴다(예전 호스트는 없음)
 ///   roundStartedAt, updatedAt
 /// }
 /// ```
@@ -22,6 +24,8 @@ class LiveProgress {
     this.dots = const {},
     this.view = 0,
     this.finished = const [],
+    this.at = 0,
+    this.order,
   });
 
   final bool running;
@@ -37,6 +41,29 @@ class LiveProgress {
 
   /// 구슬이 다 들어간 사람, 들어간 순서. 레인에서 빼지 않고 맨 위에 결승선 위치로 둔다.
   final List<String> finished;
+
+  /// 호스트가 이 값을 읽은 시각(ms, 호스트 시계). 없으면 0.
+  final int at;
+
+  /// 화면에 그릴 레인 순서(LiveSmoother 가 순위가 잠깐 뒤바뀌는 것을 걸러서 정한다). 없으면 [lanes] 규칙.
+  final List<String>? order;
+
+  /// 위치만 바꾼 사본(참가 화면이 프레임마다 이어 그릴 때).
+  LiveProgress withMotion({
+    required Map<String, double> pos,
+    required Map<String, List<double>> dots,
+    List<String>? order,
+  }) => LiveProgress(
+    running: running,
+    total: total,
+    left: left,
+    pos: pos,
+    dots: dots,
+    view: view,
+    finished: finished,
+    at: at,
+    order: order,
+  );
 
   /// 구슬이 다 들어간 사람의 순위(1부터). 아니면 null.
   int? rankOf(String name) {
@@ -94,6 +121,10 @@ class LiveProgress {
         final num v when v.isFinite && v > 0 && v < 100 => v.toDouble(),
         _ => 0,
       },
+      at: switch (raw['at']) {
+        final num v when v.isFinite && v > 0 => v.toInt(),
+        _ => 0,
+      },
     );
   }
 
@@ -111,11 +142,21 @@ class LiveProgress {
     if (dots.isNotEmpty) 'dots': dots,
     if (view > 0) 'view': view,
     if (finished.isNotEmpty) 'done': finished,
+    if (at > 0) 'at': at,
   };
 
   /// 레인 순서: 앞선 사람이 위, 꼴찌가 아래.
   /// 진행률이 같으면 남은 구슬이 많은 쪽을 더 뒤로(꼴찌 위험이 크다), 그다음 이름순.
   List<String> get lanes {
+    final o = order;
+    if (o != null && o.length == left.length && o.every(left.containsKey)) {
+      return o;
+    }
+    return naturalOrder;
+  }
+
+  /// 진행률로 정한 순서(앞선 사람이 위).
+  List<String> get naturalOrder {
     final names = left.keys.toList();
     names.sort((a, b) {
       final p = pos[b]!.compareTo(pos[a]!);
@@ -228,7 +269,7 @@ class LiveReporter {
 }
 
 /// 호스트: 진행 보고를 두 곳에 쓴다.
-/// - 빠른 쪽(Realtime Database): 0.25초에 1번까지. 새 앱과 웹이 이걸 본다.
+/// - 빠른 쪽(Realtime Database): 0.1초에 1번까지. 새 앱과 웹이 이걸 본다(사이는 LiveSmoother 가 이어 그린다).
 /// - 느린 쪽(Firestore 세션 문서): 1초에 1번까지. 예전 앱이 보던 곳이라 당분간 같이 쓴다.
 class LiveChannels {
   LiveChannels({
@@ -236,7 +277,7 @@ class LiveChannels {
     required Future<void> Function(Map<String, dynamic> live) slow,
   }) : _fast = LiveReporter(
          fast,
-         minInterval: const Duration(milliseconds: 250),
+         minInterval: const Duration(milliseconds: 100),
        ),
        _slow = LiveReporter(slow);
 
@@ -253,5 +294,132 @@ class LiveChannels {
   void stop({bool write = false}) {
     _fast.stop(write: true);
     _slow.stop(write: write);
+  }
+}
+
+/// 참가 화면: 0.1초마다 오는 진행 보고를 조금(0.15초) 늦춰 모아 두고, 그 사이를 프레임마다 이어 그린다.
+/// 망이 들쭉날쭉해서 보고가 몰려 오거나 잠깐 끊겨도 구슬이 고른 속도로 움직인다.
+/// 레인 순서는 바뀐 순서가 [orderHold] 이상 이어질 때만 바꾼다(접전에서 줄이 깜빡이지 않게).
+class LiveSmoother {
+  LiveSmoother({this.delay = 150, this.orderHold = 300});
+
+  /// 보고 시각보다 이만큼(ms) 늦게 그린다. 클수록 끊김에 강하고 화면은 늦다.
+  final int delay;
+
+  /// 레인 순서가 바뀐 채로 이만큼(ms) 이어져야 줄을 바꾼다.
+  final int orderHold;
+
+  final _buf = <LiveProgress>[]; // at 오름차순
+  double? _offset; // 받은 시각 - 호스트 시각 의 최솟값(망 지연 + 두 기기 시계 차)
+  List<String>? _order;
+  List<String>? _cand;
+  int _candSince = 0;
+
+  LiveProgress? get latest => _buf.isEmpty ? null : _buf.last;
+
+  /// 새 보고. [now] 는 받은 시각(이 기기 시계, ms).
+  void add(LiveProgress p, int now) {
+    // 판이 새로 시작했거나 끝났으면 처음부터
+    if (!p.running || (_buf.isNotEmpty && !_buf.last.running)) clear();
+    final at = p.at > 0 ? p.at : now; // 예전 호스트: 받은 시각으로
+    if (_buf.isNotEmpty && at <= _buf.last.at) {
+      // 같은 값 다시 쓰기(5초 하트비트) 등: 시각은 그대로 두고 내용만 최신으로
+      _buf[_buf.length - 1] = _stamp(p, _buf.last.at);
+      return;
+    }
+    final d = (now - at).toDouble();
+    // 가장 빨리 온 보고 기준. 지연이 줄면 바로 맞추고, 늘면 아주 천천히(보고 1번에 2ms) 따라간다.
+    // 잠깐 늦게 온 보고는 [delay] 가 흡수한다.
+    _offset = _offset == null ? d : min(d, _offset! + 2);
+    _buf.add(_stamp(p, at));
+    if (_buf.length > 30) _buf.removeAt(0);
+  }
+
+  static LiveProgress _stamp(LiveProgress p, int at) => LiveProgress(
+    running: p.running,
+    total: p.total,
+    left: p.left,
+    pos: p.pos,
+    dots: p.dots,
+    view: p.view,
+    finished: p.finished,
+    at: at,
+  );
+
+  void clear() {
+    _buf.clear();
+    _offset = null;
+    _order = _cand = null;
+  }
+
+  /// [now](이 기기 시계, ms)에 그릴 모습. 보고가 없으면 null.
+  LiveProgress? at(int now) {
+    if (_buf.isEmpty) return null;
+    final t = now - _offset! - delay;
+    var a = _buf.first, b = _buf.first;
+    var f = 0.0;
+    if (t >= _buf.last.at) {
+      a = b = _buf.last;
+    } else if (t > _buf.first.at) {
+      for (var i = 1; i < _buf.length; i++) {
+        if (_buf[i].at > t) {
+          a = _buf[i - 1];
+          b = _buf[i];
+          f = (t - a.at) / (b.at - a.at);
+          break;
+        }
+      }
+    }
+    // 내용(남은 사람, 순위, 확대 단계)은 다음 보고(b) 기준, 위치만 a→b 사이를 잇는다.
+    double lerp(double x, double y) => x + (y - x) * f;
+    final view = a.view == b.view; // 확대 단계가 바뀌는 사이는 이어 그리지 않는다
+    final pos = <String, double>{
+      for (final e in b.pos.entries)
+        e.key: view && a.pos[e.key] != null
+            ? lerp(a.pos[e.key]!, e.value)
+            : e.value,
+    };
+    final dots = <String, List<double>>{
+      for (final e in b.dots.entries)
+        e.key: switch (a.dots[e.key]) {
+          final List<double> x when view && x.length == e.value.length => [
+            for (var i = 0; i < x.length; i++) lerp(x[i], e.value[i]),
+          ],
+          _ => e.value,
+        },
+    };
+    final moved = b.withMotion(pos: pos, dots: dots);
+    return b.withMotion(pos: pos, dots: dots, order: _stableOrder(moved, now));
+  }
+
+  List<String> _stableOrder(LiveProgress p, int now) {
+    final natural = p.naturalOrder;
+    final cur = _order;
+    if (cur == null ||
+        cur.length != natural.length ||
+        !natural.every(cur.contains)) {
+      // 사람이 들어오거나 빠졌으면 바로
+      _order = natural;
+      _cand = null;
+      return natural;
+    }
+    if (_same(cur, natural)) {
+      _cand = null;
+    } else if (_cand == null || !_same(_cand!, natural)) {
+      _cand = natural;
+      _candSince = now;
+    } else if (now - _candSince >= orderHold) {
+      _order = natural;
+      _cand = null;
+    }
+    return _order!;
+  }
+
+  static bool _same(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }

@@ -199,18 +199,18 @@ void main() {
       });
     });
 
-    test('LiveChannels: 빠른 쪽은 0.25초, 느린 쪽은 1초. 끝나면 빠른 쪽은 늘 running:false', () {
+    test('LiveChannels: 빠른 쪽은 0.1초, 느린 쪽은 1초. 끝나면 빠른 쪽은 늘 running:false', () {
       fakeAsync((async) {
         final fast = <Map<String, dynamic>>[], slow = <Map<String, dynamic>>[];
         final c = LiveChannels(
           fast: (l) async => fast.add(l),
           slow: (l) async => slow.add(l),
         );
-        for (var i = 0; i < 8; i++) {
-          c.report(p({'a': 1}, {'a': i * 10}));
-          async.elapse(const Duration(milliseconds: 250));
+        for (var i = 0; i < 20; i++) {
+          c.report(p({'a': 1}, {'a': i * 5}));
+          async.elapse(const Duration(milliseconds: 100));
         }
-        expect(fast.length, 8);
+        expect(fast.length, 20);
         expect(slow.length, 3); // 0초, 1초, 2초
         c.stop(); // 결과 기록이 Firestore 에 running:false 를 쓰는 경우
         expect(fast.last['running'], isFalse);
@@ -236,6 +236,92 @@ void main() {
       final writes = <Map<String, dynamic>>[];
       LiveReporter((live) async => writes.add(live)).stop(write: true);
       expect(writes, isEmpty);
+    });
+  });
+
+  group('LiveSmoother', () {
+    LiveProgress at(int t, Map<String, double> pos, {double view = 0}) =>
+        LiveProgress.fromJson({
+          'running': true,
+          'total': pos.length,
+          'left': {for (final n in pos.keys) n: 1},
+          'pos': pos,
+          'dots': {
+            for (final e in pos.entries) e.key: [e.value],
+          },
+          'view': view,
+          'at': t,
+        });
+
+    test('보고 사이를 이어 그린다(0.15초 늦게)', () {
+      final s = LiveSmoother();
+      s.add(at(1000, {'a': 0}), 1000);
+      s.add(at(1100, {'a': 10}), 1100);
+      expect(s.at(1200)!.pos['a'], closeTo(5, 1e-9)); // 1050 시점
+      expect(s.at(1200)!.dots['a']![0], closeTo(5, 1e-9));
+      expect(s.at(1250)!.pos['a'], 10); // 마지막 보고 시점
+      expect(s.at(2000)!.pos['a'], 10); // 다음 보고가 없으면 멈춰 있다
+    });
+
+    test('보고가 몰려 와도 호스트 시각 기준으로 고르게', () {
+      final s = LiveSmoother();
+      s.add(at(1000, {'a': 0}), 1050);
+      s.add(at(1100, {'a': 10}), 1400); // 늦게
+      s.add(at(1200, {'a': 20}), 1400); // 몰려서
+      s.add(at(1300, {'a': 30}), 1400);
+      // 기준 지연은 가장 빨리 온 50ms(+보고마다 2ms까지만 늘어남)
+      final t0 = s.at(1050 + 150 + 2 * 3 + 150)!.pos['a']!; // 호스트 1150 근처
+      expect(t0, closeTo(15, 0.7));
+    });
+
+    test('예전 호스트(at 없음)는 받은 시각으로', () {
+      final s = LiveSmoother();
+      final old = LiveProgress.fromJson({
+        'running': true,
+        'left': {'a': 1},
+        'pos': {'a': 0},
+      });
+      s.add(old, 1000);
+      s.add(
+        LiveProgress.fromJson({
+          'running': true,
+          'left': {'a': 1},
+          'pos': {'a': 50},
+        }),
+        2000,
+      );
+      expect(s.at(1650)!.pos['a'], closeTo(25, 1e-9));
+    });
+
+    test('확대 단계가 바뀌는 사이는 잇지 않는다', () {
+      final s = LiveSmoother();
+      s.add(at(1000, {'a': 90}), 1000);
+      s.add(at(1100, {'a': 10}, view: 50), 1100);
+      expect(s.at(1200)!.pos['a'], 10);
+      expect(s.at(1200)!.view, 50);
+    });
+
+    test('순위가 잠깐 뒤바뀌면 줄은 그대로, 0.3초 이어지면 바꾼다', () {
+      final s = LiveSmoother(delay: 0);
+      s.add(at(1000, {'a': 50, 'b': 40}), 1000);
+      expect(s.at(1000)!.lanes, ['a', 'b']);
+      s.add(at(1100, {'a': 50, 'b': 60}), 1100);
+      expect(s.at(1100)!.lanes, ['a', 'b']); // 막 뒤집힘
+      s.add(at(1200, {'a': 50, 'b': 40}), 1200);
+      expect(s.at(1200)!.lanes, ['a', 'b']);
+      s.add(at(1300, {'a': 50, 'b': 60}), 1300);
+      expect(s.at(1300)!.lanes, ['a', 'b']);
+      expect(s.at(1500)!.lanes, ['a', 'b']);
+      expect(s.at(1600)!.lanes, ['b', 'a']); // 0.3초 이어짐
+    });
+
+    test('판이 끝나면 비우고, 새 판은 처음부터', () {
+      final s = LiveSmoother();
+      s.add(at(1000, {'a': 50}), 1000);
+      s.add(LiveProgress.idle, 1100);
+      expect(s.at(1200)!.running, isFalse);
+      s.add(at(5000, {'a': 0}), 5000);
+      expect(s.at(5200)!.pos['a'], 0);
     });
   });
 }

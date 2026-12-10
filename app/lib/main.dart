@@ -239,7 +239,14 @@ class _RoulettePageState extends State<RoulettePage> {
     if (data['state'] == 'progress') {
       // 진행 중인 판만 세션에 알린다(결과가 나오면 recordRound 가 running:false 를 쓴다).
       if (_round != null) {
-        _live?.report(LiveProgress.fromJson({...data, 'running': true}));
+        // at: 읽은 시각. 참가 화면이 보고 사이를 고르게 이어 그릴 때 쓴다.
+        _live?.report(
+          LiveProgress.fromJson({
+            ...data,
+            'running': true,
+            'at': DateTime.now().millisecondsSinceEpoch,
+          }),
+        );
       }
       return;
     }
@@ -390,7 +397,7 @@ class _RoulettePageState extends State<RoulettePage> {
         startDist = null;
         viewLo = 0;
         passSince = null;
-        progressTimer = setInterval(progress, 250);
+        progressTimer = setInterval(progress, 100);
         return;
       }
       if (!wasRunning) { RouletteBridge.postMessage('{"state":"idle"}'); return; }
