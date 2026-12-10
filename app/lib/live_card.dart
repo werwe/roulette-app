@@ -393,16 +393,25 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                         key: ValueKey('dot$i'),
                         duration: _move,
                         curve: Curves.easeOutCubic,
-                        left: track * p / 100 + (size - _dot) / 2,
-                        child: Container(
-                          width: _dot,
-                          height: _dot,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: marbleColor(name),
-                            border: Border.all(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              width: 0.8,
+                        // 들어간 구슬(100)은 레인 줄의 끝(깃발 앞)까지 간다.
+                        left: p >= 100
+                            ? c.maxWidth - 18 - _dot / 2
+                            : track * p / 100 + (size - _dot) / 2,
+                        // 결승에 들어간 구슬: 결승선까지 달려간 다음 서서히 사라진다.
+                        child: AnimatedOpacity(
+                          opacity: p >= 100 ? 0 : 1,
+                          duration: _move * 2,
+                          curve: const Interval(0.5, 1),
+                          child: Container(
+                            width: _dot,
+                            height: _dot,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: marbleColor(name),
+                              border: Border.all(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                width: 0.8,
+                              ),
                             ),
                           ),
                         ),
