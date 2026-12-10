@@ -9,6 +9,7 @@ import 'auth.dart';
 import 'invite.dart';
 import 'live.dart';
 import 'live_card.dart';
+import 'live_rtdb.dart';
 import 'push.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -36,10 +37,26 @@ class _ParticipantPageState extends State<ParticipantPage> {
   SessionResult? _lastResult;
 
   /// 게임 진행 상황(레인 경주)과 마지막으로 소식을 받은 때(끊김 판단).
-  LiveProgress _live = LiveProgress.idle;
-  DateTime _liveAt = DateTime.now();
+  /// 두 곳에서 받는다: Realtime Database(새 호스트, 0.1초)와 세션 문서의 live(1초, 예전 호스트도 씀).
+  LiveProgress? _rt;
+  DateTime _rtAt = DateTime.now();
+  LiveProgress _fs = LiveProgress.idle;
+  DateTime _fsAt = DateTime.now();
   Timer? _staleTick;
   static const _staleAfter = Duration(seconds: 15);
+
+  /// 세션 문서 쪽을 볼 때: Realtime Database 소식이 없거나, 거기는 멈췄는데(쓰기 실패, 예전 호스트가 이어서 진행)
+  /// 세션 문서에서는 판이 돌고 있을 때.
+  bool get _useFs {
+    final rt = _rt;
+    if (rt == null) return true;
+    if (!_fs.running) return false;
+    return !rt.running ||
+        DateTime.now().difference(_rtAt) > const Duration(seconds: 3);
+  }
+
+  LiveProgress get _live => _useFs ? _fs : _rt!;
+  DateTime get _liveAt => _useFs ? _fsAt : _rtAt;
   bool get _liveStale =>
       _live.running && DateTime.now().difference(_liveAt) > _staleAfter;
 
@@ -73,7 +90,9 @@ class _ParticipantPageState extends State<ParticipantPage> {
               .watchMember(code, user.uid)
               .listen(_onMember, onError: _onError),
         )
-        ..add(_repo.watchRoster(code).listen(_onRoster, onError: _onError));
+        ..add(_repo.watchRoster(code).listen(_onRoster, onError: _onError))
+        // 진행 상황은 Realtime Database 에서 빠르게 받는다(실패해도 세션 문서의 live 로 본다).
+        ..add(watchLiveRt(code).listen(_onLiveRt, onError: (Object _) {}));
     } catch (e) {
       _onError(e);
     }
@@ -110,10 +129,26 @@ class _ParticipantPageState extends State<ParticipantPage> {
       _missing = !snap.exists;
       _closed = data?['closed'] == true;
       _lastResult = result;
-      _live = LiveProgress.fromJson(data?['live']);
-      _liveAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
+      _fs = LiveProgress.fromJson(data?['live']);
+      _fsAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
     });
-    // 진행 중에는 소식이 끊겼는지 몇 초마다 다시 본다.
+    _watchStale();
+    _seenRoundId = result?.roundId ?? _seenRoundId;
+    if (isNew) _showResult(result);
+  }
+
+  /// Realtime Database 의 진행 상황(0.1초 간격). 노드가 없으면 예전 호스트라 세션 문서를 본다.
+  void _onLiveRt(Map<String, dynamic>? live) {
+    if (live == null) return;
+    setState(() {
+      _rt = LiveProgress.fromJson(live);
+      _rtAt = DateTime.now();
+    });
+    _watchStale();
+  }
+
+  /// 진행 중에는 소식이 끊겼는지 몇 초마다 다시 본다.
+  void _watchStale() {
     if (_live.running) {
       _staleTick ??= Timer.periodic(const Duration(seconds: 3), (_) {
         if (mounted) setState(() {});
@@ -122,8 +157,6 @@ class _ParticipantPageState extends State<ParticipantPage> {
       _staleTick?.cancel();
       _staleTick = null;
     }
-    _seenRoundId = result?.roundId ?? _seenRoundId;
-    if (isNew) _showResult(result);
   }
 
   void _onMember(DocumentSnapshot<Map<String, dynamic>> snap) {
@@ -382,6 +415,7 @@ class _ParticipantPageState extends State<ParticipantPage> {
         if (_live.running && !_closed)
           LiveCard(
             live: _live,
+            slowFeed: _useFs,
             roster: _roster,
             myName: me?.name,
             stale: _liveStale,

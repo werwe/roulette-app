@@ -1,11 +1,12 @@
 {
   "versionName": "1.0.0",
-  "build": 18,
-  "tag": "v0.17",
-  "publishedAt": "2026-12-09",
+  "build": 19,
+  "tag": "v0.18",
+  "publishedAt": "2026-12-10",
   "url": "https://github.com/werwe/roulette-app/releases/latest/download/gooseul-hangari.apk",
   "notes": [
-    "결승에 들어간 작은 구슬이 레인 줄 끝(깃발 앞)까지 가서 사라져요",
-    "호스트 폰이 이 버전이어야 보여요"
+    "진행 상황이 초당 10번, 구슬이 부드럽게 움직여요",
+    "접전에서 순위 줄이 깜빡이지 않아요",
+    "호스트 폰이 이 버전이어야 빨라져요"
   ]
 }

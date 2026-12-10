@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import 'firebase_options.dart';
 import 'game_server.dart';
 import 'invite.dart';
 import 'live.dart';
+import 'live_rtdb.dart';
 import 'participant_page.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -116,7 +118,7 @@ class _RoulettePageState extends State<RoulettePage> {
   String? _hostCode;
 
   /// 진행 상황(레인 경주)을 세션에 쓰는 속도 조절기. 호스트 세션 중에만 쓴다.
-  LiveReporter? _live;
+  LiveChannels? _live;
 
   @override
   void initState() {
@@ -169,9 +171,22 @@ class _RoulettePageState extends State<RoulettePage> {
     _remote = {};
     // 진행 중에 세션을 나가면 참가자 화면의 진행 카드를 닫아 둔다.
     _live?.stop(write: true);
+    final uid = FirebaseAuth.instance.currentUser?.uid;
     _live = code == null
         ? null
-        : LiveReporter((live) => _repo.writeLive(code, live));
+        : LiveChannels(
+            fast: (live) =>
+                uid == null ? Future.value() : writeLiveRt(code, uid, live),
+            slow: (live) => _repo.writeLive(code, live),
+          );
+    // 세션을 열자마자 진행 노드를 내 것으로 잡아 둔다(처음 쓴 사람만 쓸 수 있다).
+    if (code != null && uid != null) {
+      writeLiveRt(
+        code,
+        uid,
+        LiveProgress.idle.toJson(),
+      ).catchError((Object _) {});
+    }
     setState(() => _hostCode = code);
     if (code == null) {
       _loadRoster();
@@ -224,7 +239,14 @@ class _RoulettePageState extends State<RoulettePage> {
     if (data['state'] == 'progress') {
       // 진행 중인 판만 세션에 알린다(결과가 나오면 recordRound 가 running:false 를 쓴다).
       if (_round != null) {
-        _live?.report(LiveProgress.fromJson({...data, 'running': true}));
+        // at: 읽은 시각. 참가 화면이 보고 사이를 고르게 이어 그릴 때 쓴다.
+        _live?.report(
+          LiveProgress.fromJson({
+            ...data,
+            'running': true,
+            'at': DateTime.now().millisecondsSinceEpoch,
+          }),
+        );
       }
       return;
     }
@@ -375,7 +397,7 @@ class _RoulettePageState extends State<RoulettePage> {
         startDist = null;
         viewLo = 0;
         passSince = null;
-        progressTimer = setInterval(progress, 500);
+        progressTimer = setInterval(progress, 100);
         return;
       }
       if (!wasRunning) { RouletteBridge.postMessage('{"state":"idle"}'); return; }

@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "live": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/) && (!data.exists() || data.child('hostUid').val() === auth.uid) && newData.child('hostUid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['hostUid', 'json', 'at']) && newData.child('json').isString() && newData.child('json').val().length < 20000",
+        "hostUid": { ".validate": "newData.isString()" },
+        "json": { ".validate": true },
+        "at": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
