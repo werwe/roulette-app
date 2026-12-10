@@ -9,6 +9,7 @@ import 'auth.dart';
 import 'invite.dart';
 import 'live.dart';
 import 'live_card.dart';
+import 'live_rtdb.dart';
 import 'push.dart';
 import 'roster.dart';
 import 'session.dart';
@@ -39,6 +40,7 @@ class _ParticipantPageState extends State<ParticipantPage> {
   LiveProgress _live = LiveProgress.idle;
   DateTime _liveAt = DateTime.now();
   Timer? _staleTick;
+  bool _rtLive = false; // Realtime Database 에서 진행 소식을 받는 중
   static const _staleAfter = Duration(seconds: 15);
   bool get _liveStale =>
       _live.running && DateTime.now().difference(_liveAt) > _staleAfter;
@@ -73,7 +75,9 @@ class _ParticipantPageState extends State<ParticipantPage> {
               .watchMember(code, user.uid)
               .listen(_onMember, onError: _onError),
         )
-        ..add(_repo.watchRoster(code).listen(_onRoster, onError: _onError));
+        ..add(_repo.watchRoster(code).listen(_onRoster, onError: _onError))
+        // 진행 상황은 Realtime Database 에서 빠르게 받는다(실패해도 세션 문서의 live 로 본다).
+        ..add(watchLiveRt(code).listen(_onLiveRt, onError: (Object _) {}));
     } catch (e) {
       _onError(e);
     }
@@ -110,10 +114,30 @@ class _ParticipantPageState extends State<ParticipantPage> {
       _missing = !snap.exists;
       _closed = data?['closed'] == true;
       _lastResult = result;
-      _live = LiveProgress.fromJson(data?['live']);
-      _liveAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
+      // 새 호스트는 Realtime Database 에 쓴다. 그쪽 소식이 있으면 세션 문서의 live(1초 간격)는 무시.
+      if (!_rtLive) {
+        _live = LiveProgress.fromJson(data?['live']);
+        _liveAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
+      }
     });
-    // 진행 중에는 소식이 끊겼는지 몇 초마다 다시 본다.
+    _watchStale();
+    _seenRoundId = result?.roundId ?? _seenRoundId;
+    if (isNew) _showResult(result);
+  }
+
+  /// Realtime Database 의 진행 상황(0.25초 간격). 노드가 없으면 예전 호스트라 세션 문서를 본다.
+  void _onLiveRt(Map<String, dynamic>? live) {
+    if (live == null) return;
+    setState(() {
+      _rtLive = true;
+      _live = LiveProgress.fromJson(live);
+      _liveAt = DateTime.now();
+    });
+    _watchStale();
+  }
+
+  /// 진행 중에는 소식이 끊겼는지 몇 초마다 다시 본다.
+  void _watchStale() {
     if (_live.running) {
       _staleTick ??= Timer.periodic(const Duration(seconds: 3), (_) {
         if (mounted) setState(() {});
@@ -122,8 +146,6 @@ class _ParticipantPageState extends State<ParticipantPage> {
       _staleTick?.cancel();
       _staleTick = null;
     }
-    _seenRoundId = result?.roundId ?? _seenRoundId;
-    if (isNew) _showResult(result);
   }
 
   void _onMember(DocumentSnapshot<Map<String, dynamic>> snap) {

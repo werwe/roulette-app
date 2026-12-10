@@ -155,6 +155,7 @@
   <script src="/__/firebase/12.0.0/firebase-app-compat.js"></script>
   <script src="/__/firebase/12.0.0/firebase-auth-compat.js"></script>
   <script src="/__/firebase/12.0.0/firebase-firestore-compat.js"></script>
+  <script src="/__/firebase/12.0.0/firebase-database-compat.js"></script>
   <script src="/__/firebase/12.0.0/firebase-messaging-compat.js"></script>
   <script src="/firebase-config.js"></script>
   <script>
@@ -175,6 +176,8 @@
   firebase.initializeApp(self.FIREBASE_CONFIG);
   const auth = firebase.auth();
   const db = firebase.firestore();
+  // 진행 상황(레인 경주)은 자주 바뀌어서 Realtime Database 에 있다: live/{code} = {hostUid, json, at}. 앱 live_rtdb.dart 와 같다.
+  const rtdb = firebase.app().database('https://werwe-hangari-default-rtdb.asia-southeast1.firebasedatabase.app');
   const FieldValue = firebase.firestore.FieldValue;
 
   const $app = document.getElementById('app');
@@ -382,7 +385,7 @@
   // ---------- 진행 상황(레인 경주, 앱 live_card.dart 와 같은 규칙) ----------
   const LIVE_STALE_MS = 15000, LANE_H = 54;
   function liveData() {
-    const raw = st.session?.live || {};
+    const raw = liveRaw();
     const left = {}, pos = {};
     const clamp100 = (x) => { const p = Number(x); return Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : 0; };
     const dots = {};
@@ -398,7 +401,9 @@
     const view = Number(raw.view); return { running: raw.running === true, total: raw.total || 0, left, pos, dots, finished, view: Number.isFinite(view) && view > 0 && view < 100 ? view : 0, lanes: names, remaining,
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
-  function liveOn() { return st.session?.live?.running === true && st.session?.closed !== true; }
+  // 새 호스트는 Realtime Database 에 쓴다(0.25초). 그쪽 소식이 없으면(예전 호스트) 세션 문서의 live 를 본다.
+  function liveRaw() { return st.rtLive || st.session?.live || {}; }
+  function liveOn() { return liveRaw().running === true && st.session?.closed !== true; }
   let liveEl = null, livePrev = null, liveTick = null;
   const liveLanes = new Map(); // 이름 → 줄 요소
   function mountLive() {
@@ -610,14 +615,14 @@
 
   function listen() {
     stopListeners();
-    st.sessionLoaded = st.memberLoaded = false; st.seenRoundId = undefined;
+    st.sessionLoaded = st.memberLoaded = false; st.seenRoundId = undefined; st.rtLive = null;
     const onErr = (e) => { st.error = e.code === 'permission-denied' ? '이 세션에 접근할 수 없어요. 다시 참가해 주세요.' : `연결 오류: ${e.message}`; st.screen = 'error'; render(); };
     st.unsub.push(db.doc(`sessions/${st.code}`).onSnapshot((s) => {
       const prev = st.seenRoundId;
       const wasOn = liveOn();
       const prevKey = st.sessionKey;
       st.session = s.data() || null; st.missing = !s.exists; st.sessionLoaded = true;
-      st.liveAt = Date.now();
+      if (!st.rtLive) st.liveAt = Date.now();
       const { live, ...rest } = st.session || {};
       st.sessionKey = JSON.stringify(rest);
       // 진행 상황만 바뀌었으면 카드만 갱신(화면 전체를 다시 그리면 애니메이션이 끊긴다)
@@ -628,6 +633,18 @@
       st.seenRoundId = rid;
       route();
     }, onErr));
+    const liveRef = rtdb.ref(`live/${st.code}`);
+    const onLive = liveRef.on('value', (s) => {
+      const v = s.val();
+      if (!v || typeof v.json !== 'string') return;
+      let live; try { live = JSON.parse(v.json); } catch (_) { return; }
+      if (!live || typeof live !== 'object') return;
+      const wasOn = liveOn();
+      st.rtLive = live; st.liveAt = Date.now();
+      if (!st.sessionLoaded) return;
+      if (st.screen === 'main' && wasOn === liveOn()) updateLive(); else route();
+    }, () => {}); // 실패하면 세션 문서의 live 로 본다
+    st.unsub.push(() => liveRef.off('value', onLive));
     st.unsub.push(db.doc(`sessions/${st.code}/members/${st.uid}`).onSnapshot((s) => {
       st.member = s.exists ? s.data() : null; st.memberLoaded = true; route();
     }, onErr));

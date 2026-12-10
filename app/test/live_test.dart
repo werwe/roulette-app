@@ -183,7 +183,7 @@ void main() {
   });
 
   group('LiveReporter', () {
-    test('0.25초에 1번 이하로 쓰고, 묶인 마지막 값은 반드시 쓴다', () {
+    test('1초에 1번 이하로 쓰고, 묶인 마지막 값은 반드시 쓴다', () {
       fakeAsync((async) {
         final writes = <Map<String, dynamic>>[];
         final r = LiveReporter((live) async => writes.add(live));
@@ -192,12 +192,29 @@ void main() {
         r.report(p({'a': 2}, {'a': 20}));
         r.report(p({'a': 1}, {'a': 30}));
         expect(writes, hasLength(1));
-        async.elapse(const Duration(milliseconds: 200));
-        expect(writes, hasLength(1)); // 아직 0.25초 전
-        async.elapse(const Duration(milliseconds: 50));
+        async.elapse(const Duration(seconds: 1));
         expect(writes, hasLength(2));
         expect(writes.last['left'], {'a': 1}); // 마지막 값
         r.stop();
+      });
+    });
+
+    test('LiveChannels: 빠른 쪽은 0.25초, 느린 쪽은 1초. 끝나면 빠른 쪽은 늘 running:false', () {
+      fakeAsync((async) {
+        final fast = <Map<String, dynamic>>[], slow = <Map<String, dynamic>>[];
+        final c = LiveChannels(
+          fast: (l) async => fast.add(l),
+          slow: (l) async => slow.add(l),
+        );
+        for (var i = 0; i < 8; i++) {
+          c.report(p({'a': 1}, {'a': i * 10}));
+          async.elapse(const Duration(milliseconds: 250));
+        }
+        expect(fast.length, 8);
+        expect(slow.length, 3); // 0초, 1초, 2초
+        c.stop(); // 결과 기록이 Firestore 에 running:false 를 쓰는 경우
+        expect(fast.last['running'], isFalse);
+        expect(slow.last['running'], isTrue);
       });
     });
 

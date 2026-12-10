@@ -167,12 +167,12 @@ class LiveProgress {
 }
 
 /// 호스트: 진행 보고를 Firestore 에 쓰는 속도를 조절한다.
-/// - 바뀌면 바로 쓰되 0.25초에 1번 이하(묶인 마지막 값은 반드시 쓴다)
+/// - 바뀌면 바로 쓰되 [minInterval] 에 1번 이하(묶인 마지막 값은 반드시 쓴다)
 /// - 바뀐 게 없어도 5초마다 한 번 써서 참가자가 끊김을 알 수 있게 한다
 class LiveReporter {
   LiveReporter(
     this._write, {
-    this.minInterval = const Duration(milliseconds: 250),
+    this.minInterval = const Duration(seconds: 1),
     this.heartbeat = const Duration(seconds: 5),
   });
 
@@ -224,5 +224,34 @@ class LiveReporter {
     if (write && wasActive) {
       _write(LiveProgress.idle.toJson()).catchError((Object _) {});
     }
+  }
+}
+
+/// 호스트: 진행 보고를 두 곳에 쓴다.
+/// - 빠른 쪽(Realtime Database): 0.25초에 1번까지. 새 앱과 웹이 이걸 본다.
+/// - 느린 쪽(Firestore 세션 문서): 1초에 1번까지. 예전 앱이 보던 곳이라 당분간 같이 쓴다.
+class LiveChannels {
+  LiveChannels({
+    required Future<void> Function(Map<String, dynamic> live) fast,
+    required Future<void> Function(Map<String, dynamic> live) slow,
+  }) : _fast = LiveReporter(
+         fast,
+         minInterval: const Duration(milliseconds: 250),
+       ),
+       _slow = LiveReporter(slow);
+
+  final LiveReporter _fast;
+  final LiveReporter _slow;
+
+  void report(LiveProgress p) {
+    _fast.report(p);
+    _slow.report(p);
+  }
+
+  /// [write] 는 Firestore 쪽에만 해당한다(결과 기록이 running:false 를 같이 쓰는 경우가 있어서).
+  /// 빠른 쪽에는 결과 기록이 없으므로 진행 중이었다면 늘 running:false 를 쓴다.
+  void stop({bool write = false}) {
+    _fast.stop(write: true);
+    _slow.stop(write: write);
   }
 }
