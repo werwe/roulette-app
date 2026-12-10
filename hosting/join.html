@@ -102,10 +102,10 @@
     .live-head { display: flex; align-items: center; gap: 8px; }
     .live-head .ttl { font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .live .bar { height: 6px; border-radius: 4px; background: var(--line); margin: 10px 0 12px; overflow: hidden; }
-    .live .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .9s ease-out; }
+    .live .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease-out; }
     .lanes { position: relative; transition: height .4s; }
     .lane { position: absolute; left: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
-      border-radius: 12px; transition: transform .6s cubic-bezier(.65,0,.35,1), background .35s, opacity 1.4s; }
+      border-radius: 12px; transition: transform .3s cubic-bezier(.65,0,.35,1), background .35s, opacity 1.4s; }
     .lane.last { background: #ff5c7a1a; }
     .lane.pass { background: #6bffa82e; }
     .lane.me { box-shadow: inset 0 0 0 1.4px var(--accent); }
@@ -117,16 +117,16 @@
     .lane .track { position: relative; flex: 1; height: 30px; }
     .lane .track::before { content: ''; position: absolute; left: 14px; right: 18px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--line); border-radius: 2px; }
     .lane .fill { position: absolute; left: 14px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent);
-      width: calc((100% - 60px) * var(--p) / 100); transition: width .9s ease-out; }
+      width: calc((100% - 60px) * var(--p) / 100); transition: width .3s ease-out; }
     .lane.last .fill { background: #ff5c7a; }
     .live .zoom { font-size: .75rem; font-weight: 800; color: var(--accent); margin: -4px 0 10px; }
     .live .zoom:empty { display: none; }
     .lane .dot { position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%;
-      box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); transition: left .9s ease-out, opacity .9s ease; }
-    .lane .dot.gone { opacity: 0; left: calc(100% - 22.5px); transition: left .9s ease-out, opacity .9s ease .9s; } /* 결승선까지 달려간 뒤 사라짐 */
+      box-shadow: inset 0 0 0 .8px #0006; left: calc((100% - 46px) * var(--p) / 100 + 9.5px); transition: left .3s ease-out, opacity .3s ease; }
+    .lane .dot.gone { opacity: 0; left: calc(100% - 22.5px); transition: left .3s ease-out, opacity .6s ease .3s; } /* 결승선까지 달려간 뒤 사라짐 */
     .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; }
     .lane .avatar { position: absolute; top: 1px; width: 28px; height: 28px; font-size: 12px;
-      left: calc((100% - 46px) * var(--p) / 100); transition: left .9s ease-out; }
+      left: calc((100% - 46px) * var(--p) / 100); transition: left .3s ease-out; }
     .lane.gone { opacity: 0; transform: translate(40px, var(--y)) !important; }
     .lane.gone .who small { color: #6bffa8; font-weight: 800; font-size: .85rem; }
     .live.showdown { border-color: #ff5c7a; animation: pulse var(--beat, 1.1s) ease-in-out infinite alternate; }

@@ -37,7 +37,7 @@ class LiveCard extends StatefulWidget {
 
 class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   static const _laneH = 54.0;
-  static const _move = Duration(milliseconds: 900);
+  static const _move = Duration(milliseconds: 300); // 진행 보고 간격(0.25초)에 맞춘다
   static const _dot = 9.0; // 레인 위 작은 구슬 지름
 
   static String _pct(double v) =>
@@ -240,7 +240,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                   for (var i = 0; i < lanes.length; i++)
                     AnimatedPositioned(
                       key: ValueKey('lane-${lanes[i]}'),
-                      duration: const Duration(milliseconds: 600),
+                      duration: _move,
                       curve: Curves.easeInOutCubic,
                       top: i * _laneH,
                       left: 0,
@@ -369,7 +369,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                       left: size / 2,
                       child: AnimatedContainer(
                         duration: _move,
-                        curve: Curves.easeOutCubic,
+                        curve: Curves.easeOut,
                         height: 3,
                         width: track * pos / 100,
                         decoration: BoxDecoration(
@@ -392,7 +392,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                       AnimatedPositioned(
                         key: ValueKey('dot$i'),
                         duration: _move,
-                        curve: Curves.easeOutCubic,
+                        curve: Curves.easeOut,
                         // 들어간 구슬(100)은 레인 줄의 끝(깃발 앞)까지 간다.
                         left: p >= 100
                             ? c.maxWidth - 18 - _dot / 2
@@ -400,8 +400,8 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                         // 결승에 들어간 구슬: 결승선까지 달려간 다음 서서히 사라진다.
                         child: AnimatedOpacity(
                           opacity: p >= 100 ? 0 : 1,
-                          duration: _move * 2,
-                          curve: const Interval(0.5, 1),
+                          duration: _move * 3, // 결승선까지 간 다음 0.6초 동안 사라진다
+                          curve: const Interval(1 / 3, 1),
                           child: Container(
                             width: _dot,
                             height: _dot,
@@ -418,7 +418,7 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
                       ),
                     AnimatedPositioned(
                       duration: _move,
-                      curve: Curves.easeOutCubic,
+                      curve: Curves.easeOut,
                       left: track * pos / 100,
                       child: MarbleAvatar(
                         name: name,

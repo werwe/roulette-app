@@ -375,7 +375,7 @@ class _RoulettePageState extends State<RoulettePage> {
         startDist = null;
         viewLo = 0;
         passSince = null;
-        progressTimer = setInterval(progress, 500);
+        progressTimer = setInterval(progress, 250);
         return;
       }
       if (!wasRunning) { RouletteBridge.postMessage('{"state":"idle"}'); return; }

@@ -183,7 +183,7 @@ void main() {
   });
 
   group('LiveReporter', () {
-    test('1초에 1번 이하로 쓰고, 묶인 마지막 값은 반드시 쓴다', () {
+    test('0.25초에 1번 이하로 쓰고, 묶인 마지막 값은 반드시 쓴다', () {
       fakeAsync((async) {
         final writes = <Map<String, dynamic>>[];
         final r = LiveReporter((live) async => writes.add(live));
@@ -192,7 +192,9 @@ void main() {
         r.report(p({'a': 2}, {'a': 20}));
         r.report(p({'a': 1}, {'a': 30}));
         expect(writes, hasLength(1));
-        async.elapse(const Duration(seconds: 1));
+        async.elapse(const Duration(milliseconds: 200));
+        expect(writes, hasLength(1)); // 아직 0.25초 전
+        async.elapse(const Duration(milliseconds: 50));
         expect(writes, hasLength(2));
         expect(writes.last['left'], {'a': 1}); // 마지막 값
         r.stop();

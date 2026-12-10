@@ -167,12 +167,12 @@ class LiveProgress {
 }
 
 /// 호스트: 진행 보고를 Firestore 에 쓰는 속도를 조절한다.
-/// - 바뀌면 바로 쓰되 1초에 1번 이하(묶인 마지막 값은 반드시 쓴다)
+/// - 바뀌면 바로 쓰되 0.25초에 1번 이하(묶인 마지막 값은 반드시 쓴다)
 /// - 바뀐 게 없어도 5초마다 한 번 써서 참가자가 끊김을 알 수 있게 한다
 class LiveReporter {
   LiveReporter(
     this._write, {
-    this.minInterval = const Duration(seconds: 1),
+    this.minInterval = const Duration(milliseconds: 250),
     this.heartbeat = const Duration(seconds: 5),
   });
 
