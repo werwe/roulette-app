@@ -23,6 +23,7 @@ class LiveCard extends StatefulWidget {
     required this.roster,
     this.myName,
     this.stale = false,
+    this.slowFeed = false,
   });
 
   final LiveProgress live;
@@ -31,6 +32,9 @@ class LiveCard extends StatefulWidget {
 
   /// 호스트에게서 한동안 소식이 없음(앱이 꺼졌거나 연결이 끊김).
   final bool stale;
+
+  /// 1초 간격 소식(세션 문서의 live)을 보고 있음. 이어 그리려면 1초 넘게 늦춰야 한다.
+  final bool slowFeed;
 
   @override
   State<LiveCard> createState() => _LiveCardState();
@@ -63,7 +67,9 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   int _effect = 0;
 
   /// 위치는 0.1초마다 오는 보고 사이를 프레임마다 이어 그린다(내용·글자는 최신 보고 그대로).
-  final _smooth = LiveSmoother();
+  late LiveSmoother _smooth = _newSmoother();
+  LiveSmoother _newSmoother() =>
+      LiveSmoother(delay: widget.slowFeed ? 1100 : 150);
   late final Ticker _ticker;
   final int _base = DateTime.now().millisecondsSinceEpoch;
   int _now = 0; // 이 화면의 시계(ms): 프레임 시각 기준이라 테스트에서도 시간이 흐른다
@@ -104,7 +110,12 @@ class _LiveCardState extends State<LiveCard> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(LiveCard old) {
     super.didUpdateWidget(old);
-    if (!identical(old.live, widget.live)) _smooth.add(widget.live, _now);
+    if (old.slowFeed != widget.slowFeed) {
+      // 소식을 받는 곳이 바뀌면(시각 기준이 달라서) 처음부터
+      _smooth = _newSmoother()..add(widget.live, _now);
+    } else if (!identical(old.live, widget.live)) {
+      _smooth.add(widget.live, _now);
+    }
     final before = old.live, now = widget.live;
     final id = ++_effect;
     for (final name in before.left.keys) {

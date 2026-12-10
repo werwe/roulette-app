@@ -401,6 +401,7 @@
       if (Array.isArray(d)) dots[n] = d.map(clamp100).sort((a, b) => a - b);
     }
     // 위치는 0.1초마다 오는 보고 사이를 이어 그린 값, 레인 순서는 잠깐 뒤바뀐 건 거른 값(앱 LiveSmoother 와 같다)
+    liveFeed(null, null); // 보는 곳이 바뀌었는지(시간이 지나 Realtime Database 가 멈춘 경우 포함)
     const mo = smoothAt(performance.now());
     if (mo && raw.running === true) {
       for (const n of Object.keys(left)) if (Number.isFinite(mo.pos[n])) pos[n] = clamp100(mo.pos[n]);
@@ -412,9 +413,10 @@
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
   // 보고를 0.15초 늦춰 모아 두고 그 사이를 이어 그린다. at = 호스트가 읽은 시각(없으면 받은 시각).
-  const SMOOTH_DELAY = 150, ORDER_HOLD = 300;
-  const sm = { buf: [], off: null, order: null, cand: null, since: 0 };
-  function smoothClear() { sm.buf = []; sm.off = null; sm.order = sm.cand = null; }
+  // 늦추는 시간은 보고 간격보다 커야 한다: Realtime Database(0.1초) 150ms, 세션 문서(1초) 1100ms.
+  const ORDER_HOLD = 300;
+  const sm = { buf: [], off: null, order: null, cand: null, since: 0, src: null };
+  function smoothClear() { sm.buf = []; sm.off = null; sm.order = sm.cand = null; sm.src = null; }
   function smoothAdd(raw, now) {
     const b = sm.buf;
     if (raw.running !== true || (b.length && !b[b.length - 1].running)) smoothClear();
@@ -427,7 +429,7 @@
   }
   function smoothAt(now) {
     const b = sm.buf; if (!b.length) return null;
-    const t = now - sm.off - SMOOTH_DELAY;
+    const t = now - sm.off - (sm.src === 'fs' ? 1100 : 150);
     let a = b[0], c = b[0], f = 0;
     if (t >= b[b.length - 1].at) a = c = b[b.length - 1];
     else if (t > b[0].at) for (let i = 1; i < b.length; i++) if (b[i].at > t) { a = b[i - 1]; c = b[i]; f = (t - a.at) / (c.at - a.at); break; }
@@ -451,7 +453,19 @@
     return [...sm.order];
   }
   // 새 호스트는 Realtime Database 에 쓴다(0.1초). 그쪽 소식이 없으면(예전 호스트) 세션 문서의 live 를 본다.
-  function liveRaw() { return st.rtLive || st.session?.live || {}; }
+  // 세션 문서 쪽을 볼 때: Realtime Database 소식이 없거나, 거기는 멈췄는데(쓰기 실패, 예전 호스트) 세션 문서에서는 판이 돌 때.
+  function liveSource() {
+    const rt = st.rtLive, fs = st.session?.live;
+    if (!rt) return 'fs';
+    if (fs?.running !== true) return 'rt';
+    return rt.running !== true || Date.now() - (st.rtAt || 0) > 3000 ? 'fs' : 'rt';
+  }
+  function liveRaw() { return (liveSource() === 'rt' ? st.rtLive : st.session?.live) || {}; }
+  function liveFeed(src, raw) { // 새 소식을 이어 그리기에 넣는다(지금 보는 곳 것만). 보는 곳이 바뀌면 처음부터.
+    const cur = liveSource();
+    if (sm.src !== cur) { smoothClear(); sm.src = cur; const r = liveRaw(); if (r.running === true) smoothAdd(r, performance.now()); return; }
+    if (src === cur && raw) smoothAdd(raw, performance.now());
+  }
   function liveOn() { return liveRaw().running === true && st.session?.closed !== true; }
   let liveEl = null, livePrev = null, liveTick = null, liveRaf = 0;
   function liveLoop() {
@@ -678,7 +692,8 @@
       const wasOn = liveOn();
       const prevKey = st.sessionKey;
       st.session = s.data() || null; st.missing = !s.exists; st.sessionLoaded = true;
-      if (!st.rtLive) { st.liveAt = Date.now(); if (st.session?.live) smoothAdd(st.session.live, performance.now()); }
+      if (liveSource() === 'fs') st.liveAt = Date.now();
+      liveFeed('fs', st.session?.live);
       const { live, ...rest } = st.session || {};
       st.sessionKey = JSON.stringify(rest);
       // 진행 상황만 바뀌었으면 카드만 갱신(화면 전체를 다시 그리면 애니메이션이 끊긴다)
@@ -696,7 +711,8 @@
       let live; try { live = JSON.parse(v.json); } catch (_) { return; }
       if (!live || typeof live !== 'object') return;
       const wasOn = liveOn();
-      st.rtLive = live; st.liveAt = Date.now(); smoothAdd(live, performance.now());
+      st.rtLive = live; st.rtAt = Date.now(); liveFeed('rt', live);
+      if (liveSource() === 'rt') st.liveAt = Date.now();
       if (!st.sessionLoaded) return;
       if (st.screen === 'main' && wasOn === liveOn()) updateLive(); else route();
     }, () => {}); // 실패하면 세션 문서의 live 로 본다

@@ -37,11 +37,26 @@ class _ParticipantPageState extends State<ParticipantPage> {
   SessionResult? _lastResult;
 
   /// 게임 진행 상황(레인 경주)과 마지막으로 소식을 받은 때(끊김 판단).
-  LiveProgress _live = LiveProgress.idle;
-  DateTime _liveAt = DateTime.now();
+  /// 두 곳에서 받는다: Realtime Database(새 호스트, 0.1초)와 세션 문서의 live(1초, 예전 호스트도 씀).
+  LiveProgress? _rt;
+  DateTime _rtAt = DateTime.now();
+  LiveProgress _fs = LiveProgress.idle;
+  DateTime _fsAt = DateTime.now();
   Timer? _staleTick;
-  bool _rtLive = false; // Realtime Database 에서 진행 소식을 받는 중
   static const _staleAfter = Duration(seconds: 15);
+
+  /// 세션 문서 쪽을 볼 때: Realtime Database 소식이 없거나, 거기는 멈췄는데(쓰기 실패, 예전 호스트가 이어서 진행)
+  /// 세션 문서에서는 판이 돌고 있을 때.
+  bool get _useFs {
+    final rt = _rt;
+    if (rt == null) return true;
+    if (!_fs.running) return false;
+    return !rt.running ||
+        DateTime.now().difference(_rtAt) > const Duration(seconds: 3);
+  }
+
+  LiveProgress get _live => _useFs ? _fs : _rt!;
+  DateTime get _liveAt => _useFs ? _fsAt : _rtAt;
   bool get _liveStale =>
       _live.running && DateTime.now().difference(_liveAt) > _staleAfter;
 
@@ -114,24 +129,20 @@ class _ParticipantPageState extends State<ParticipantPage> {
       _missing = !snap.exists;
       _closed = data?['closed'] == true;
       _lastResult = result;
-      // 새 호스트는 Realtime Database 에 쓴다. 그쪽 소식이 있으면 세션 문서의 live(1초 간격)는 무시.
-      if (!_rtLive) {
-        _live = LiveProgress.fromJson(data?['live']);
-        _liveAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
-      }
+      _fs = LiveProgress.fromJson(data?['live']);
+      _fsAt = DateTime.now(); // 세션 문서가 바뀔 때마다(호스트는 진행 중 5초마다 갱신)
     });
     _watchStale();
     _seenRoundId = result?.roundId ?? _seenRoundId;
     if (isNew) _showResult(result);
   }
 
-  /// Realtime Database 의 진행 상황(0.25초 간격). 노드가 없으면 예전 호스트라 세션 문서를 본다.
+  /// Realtime Database 의 진행 상황(0.1초 간격). 노드가 없으면 예전 호스트라 세션 문서를 본다.
   void _onLiveRt(Map<String, dynamic>? live) {
     if (live == null) return;
     setState(() {
-      _rtLive = true;
-      _live = LiveProgress.fromJson(live);
-      _liveAt = DateTime.now();
+      _rt = LiveProgress.fromJson(live);
+      _rtAt = DateTime.now();
     });
     _watchStale();
   }
@@ -404,6 +415,7 @@ class _ParticipantPageState extends State<ParticipantPage> {
         if (_live.running && !_closed)
           LiveCard(
             live: _live,
+            slowFeed: _useFs,
             roster: _roster,
             myName: me?.name,
             stale: _liveStale,

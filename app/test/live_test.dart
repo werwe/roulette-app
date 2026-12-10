@@ -274,23 +274,28 @@ void main() {
       expect(t0, closeTo(15, 0.7));
     });
 
-    test('예전 호스트(at 없음)는 받은 시각으로', () {
-      final s = LiveSmoother();
+    test('예전 호스트(at 없음, 1초 간격)는 받은 시각으로, 1.1초 늦춰 끊김 없이', () {
+      final s = LiveSmoother(delay: 1100);
       final old = LiveProgress.fromJson({
         'running': true,
         'left': {'a': 1},
         'pos': {'a': 0},
       });
+      LiveProgress p(double v) => LiveProgress.fromJson({
+        'running': true,
+        'left': {'a': 1},
+        'pos': {'a': v},
+      });
+      // 받는 대로 넣고 그 사이사이 그려 본다: 뒤로 가거나 한 번에 튀지 않아야 한다.
       s.add(old, 1000);
-      s.add(
-        LiveProgress.fromJson({
-          'running': true,
-          'left': {'a': 1},
-          'pos': {'a': 50},
-        }),
-        2000,
-      );
-      expect(s.at(1650)!.pos['a'], closeTo(25, 1e-9));
+      var last = s.at(1000)!.pos['a']!;
+      for (var t = 1000; t <= 4500; t += 16) {
+        if (t % 1000 < 16 && t > 1000) s.add(p((t ~/ 1000 - 1) * 50.0), t);
+        final v = s.at(t)!.pos['a']!;
+        expect(v, greaterThanOrEqualTo(last));
+        expect(v - last, lessThan(2), reason: 't=$t');
+        last = v;
+      }
     });
 
     test('확대 단계가 바뀌는 사이는 잇지 않는다', () {

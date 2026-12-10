@@ -304,6 +304,7 @@ class LiveSmoother {
   LiveSmoother({this.delay = 150, this.orderHold = 300});
 
   /// 보고 시각보다 이만큼(ms) 늦게 그린다. 클수록 끊김에 강하고 화면은 늦다.
+  /// 보고 간격보다 커야 다음 보고가 오기 전에 멈추지 않는다(0.1초 보고 → 150, 1초 보고 → 1100).
   final int delay;
 
   /// 레인 순서가 바뀐 채로 이만큼(ms) 이어져야 줄을 바꾼다.
