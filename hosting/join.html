@@ -412,24 +412,42 @@
     const view = Number(raw.view); return { running: raw.running === true, total: raw.total || 0, left, pos, dots, finished, view: Number.isFinite(view) && view > 0 && view < 100 ? view : 0, lanes: names, remaining,
       last: names.length ? names[names.length - 1] : null, showdown: names.length === 2 };
   }
-  // 보고를 0.15초 늦춰 모아 두고 그 사이를 이어 그린다. at = 호스트가 읽은 시각(없으면 받은 시각).
-  // 늦추는 시간은 보고 간격보다 커야 한다: Realtime Database(0.1초) 150ms, 세션 문서(1초) 1100ms.
+  // 보고를 모아 두고 조금 늦게, 그 사이를 이어 그린다. at = 호스트가 읽은 시각(없으면 받은 시각).
+  // 얼마나 늦출지는 실제로 보고가 늦게 온 만큼(최근 50번 중 가장 늦은 것 + 50ms) 스스로 맞춘다.
+  // 그리는 시각(sm.play)은 프레임마다 흐른 시간의 0.75~1.25배씩 나아가서 멈추거나 튀지 않는다.
   const ORDER_HOLD = 300;
-  const sm = { buf: [], off: null, order: null, cand: null, since: 0, src: null };
-  function smoothClear() { sm.buf = []; sm.off = null; sm.order = sm.cand = null; sm.src = null; }
+  const sm = { buf: [], need: [], first: 0, play: null, last: null, order: null, cand: null, since: 0, src: null };
+  function smoothClear() { sm.buf = []; sm.need = []; sm.play = sm.last = null; sm.order = sm.cand = null; sm.src = null; }
   function smoothAdd(raw, now) {
-    const b = sm.buf;
-    if (raw.running !== true || (b.length && !b[b.length - 1].running)) smoothClear();
+    if (raw.running !== true || (sm.buf.length && !sm.buf[sm.buf.length - 1].running)) { const src = sm.src; smoothClear(); sm.src = src; }
+    const b = sm.buf; // 비운 뒤에 잡는다(전에는 옛 배열에 넣어 첫 보고를 잃었다)
     const at = Number(raw.at) > 0 ? Number(raw.at) : now;
     const s = { running: raw.running === true, at, view: Number(raw.view) || 0, pos: raw.pos || {}, dots: raw.dots || {} };
     if (b.length && at <= b[b.length - 1].at) { s.at = b[b.length - 1].at; b[b.length - 1] = s; return; } // 하트비트 등
-    const d = now - at;
-    sm.off = sm.off === null ? d : Math.min(d, sm.off + 2); // 가장 빨리 온 보고 기준, 늘 때는 천천히
+    if (!b.length) sm.first = now - at;
+    else { sm.need.push(now - b[b.length - 1].at); if (sm.need.length > 50) sm.need.shift(); }
     b.push(s); if (b.length > 30) b.shift();
+  }
+  function smoothLag() {
+    if (sm.need.length < 3) return Math.max(sm.first + (sm.src === 'fs' ? 1100 : 150), ...sm.need);
+    return Math.max(...sm.need) + 50;
+  }
+  function smoothAdvance(now) { // 같은 now 로 다시 불러도 그대로
+    const b = sm.buf, want = now - smoothLag();
+    let play = sm.play;
+    if (play === null || sm.last === null) play = want;
+    else {
+      const rate = Math.min(1.25, Math.max(0.75, 1 + (want - play) / 1000));
+      play += Math.max(0, now - sm.last) * rate;
+      if (want - play > 1500) play = want; // 화면을 오래 떠났다 돌아온 경우 등
+    }
+    play = Math.min(play, b[b.length - 1].at); // 받은 보고 끝을 넘지 않는다
+    sm.play = play; sm.last = now;
+    return play;
   }
   function smoothAt(now) {
     const b = sm.buf; if (!b.length) return null;
-    const t = now - sm.off - (sm.src === 'fs' ? 1100 : 150);
+    const t = smoothAdvance(now);
     let a = b[0], c = b[0], f = 0;
     if (t >= b[b.length - 1].at) a = c = b[b.length - 1];
     else if (t > b[0].at) for (let i = 1; i < b.length; i++) if (b[i].at > t) { a = b[i - 1]; c = b[i]; f = (t - a.at) / (c.at - a.at); break; }
