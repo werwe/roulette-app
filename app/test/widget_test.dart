@@ -110,4 +110,31 @@ void main() {
     expect(o.winner, isNull);
     expect(a.streak, 0);
   });
+
+  test('면제권을 쓰면 1명만 남을 때: 게임 없이 면제권만 쓴다', () {
+    final a = item('A')
+      ..exemptions = 1
+      ..exempt = true
+      ..played = 5
+      ..wins = 3;
+    final b = item('B')
+      ..played = 5
+      ..wins = 2
+      ..streak = 1;
+    final items = [a, b];
+    expect(exemptionLeavesOne(items), isTrue);
+    expect(useExemptionsOnly(items), ['A']);
+    expect([a.exemptions, a.exempt, a.played, a.wins], [0, false, 5, 3]);
+    expect([b.played, b.wins, b.streak], [5, 2, 1]); // B 기록도 그대로
+  });
+
+  test('면제권을 써도 2명 이상 남으면 평소대로, 면제 신청이 없으면 해당 없음', () {
+    RosterItem ex(String n) => item(n)
+      ..exemptions = 1
+      ..exempt = true;
+    expect(exemptionLeavesOne([ex('A'), item('B'), item('C')]), isFalse);
+    expect(exemptionLeavesOne([item('B')]), isFalse); // 면제 신청 없음
+    // 면제권이 없는데 신청만 된 경우는 면제가 아니다
+    expect(exemptionLeavesOne([item('A')..exempt = true, item('B')]), isFalse);
+  });
 }

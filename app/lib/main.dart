@@ -434,6 +434,31 @@ class _RoulettePageState extends State<RoulettePage> {
           .showSnackBar(const SnackBar(content: Text('참가하는 명단이 없습니다')));
       return;
     }
+    if (exemptionLeavesOne(_items)) {
+      // 면제권을 쓰면 1명만 남는다: 판을 돌리지 않고(기록도 남기지 않고) 면제권만 쓴다.
+      final left = _items.firstWhere((e) => e.participating).name;
+      late List<String> used;
+      setState(() => used = useExemptionsOnly(_items));
+      _persist();
+      _syncToWeb();
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('면제권만 썼어요'),
+          content: Text(
+            '${used.join(', ')}님이 면제권을 써서 $left님만 남았어요.\n'
+            '게임은 하지 않고 기록도 남기지 않았어요.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     await _syncToWeb();
     // 참가자를 기록하고 면제권을 쓴다. 이후 결과가 나올 때까지 텍스트 박스는 그대로 둔다.
     setState(() {

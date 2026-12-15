@@ -109,6 +109,25 @@ Set<String> beginRound(List<RosterItem> items) {
   return participants;
 }
 
+/// 면제권을 쓰면 추첨에 남는 사람이 1명뿐인지. 이때는 판을 돌려도 뻔하므로
+/// 게임 없이 면제권만 쓴다([useExemptionsOnly]). 이름이 같으면 한 사람으로 센다.
+bool exemptionLeavesOne(Iterable<RosterItem> items) =>
+    items.any((e) => e.exempt && e.exemptions > 0) &&
+    {for (final e in items) if (e.participating) e.name}.length == 1;
+
+/// 게임 없이 면제 신청자의 면제권 1장만 쓴다. 참가·당첨·연속은 그대로. 쓴 사람 이름을 돌려준다.
+List<String> useExemptionsOnly(List<RosterItem> items) {
+  final used = <String>[];
+  for (final e in items.where((e) => e.exempt)) {
+    if (e.exemptions > 0) {
+      e.exemptions--;
+      used.add(e.name);
+    }
+    e.exempt = false;
+  }
+  return used;
+}
+
 /// 한 판의 결과.
 class RoundOutcome {
   const RoundOutcome({
